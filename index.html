@@ -159,21 +159,6 @@
       textarea.template { min-height: 76px; }
       textarea.output { min-height: 190px; }
       .batch-count { color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; }
-      .filter-bar {
-        display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end;
-        margin-bottom: 12px; padding: 12px;
-        background: var(--panel2); border: 1px solid var(--line); border-radius: 11px;
-      }
-      .filter-bar .field input[type="number"] { width: 104px; background: var(--panel); }
-      .filter-bar .field select { background: var(--panel); min-width: 150px; }
-      .filter-bar button { min-height: 40px; }
-      .filter-count { color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; padding-bottom: 9px; }
-      .saved-bar {
-        display: none; align-items: center; gap: 10px 14px; flex-wrap: wrap;
-        margin-bottom: 12px; font-size: 13.5px; color: var(--muted);
-      }
-      .saved-bar.on { display: flex; }
-      .saved-bar button { min-height: 32px; padding: 3px 12px; font-size: 13px; }
       .tag {
         display: inline-block; margin-left: 6px; padding: 0 6px;
         border-radius: 99px; background: #e3f4ec; color: var(--green-dark);
@@ -227,7 +212,7 @@
       <section aria-labelledby="h-list" id="secList">
         <div class="sec-head">
           <h2 id="h-list">待选列表</h2>
-          <span class="hint">域名逐个测延迟；IP 用证书错误耗时估算延迟，只保留能连通的。扫描文件可直接拖到这里，按所选地区提取</span>
+          <span class="hint">域名逐个测延迟；IP 用证书错误耗时估算延迟，只保留能连通的。扫描文件可直接拖到这里，按所选地区提取；导入后切换地区会自动重新提取，不用重新上传原文件</span>
         </div>
         <div class="controls">
           <div class="field">
@@ -287,44 +272,15 @@
       <section aria-labelledby="h-result">
         <div class="sec-head">
           <h2 id="h-result">优选结果</h2>
-          <span class="hint">点「延迟(ms)」可切换排序；筛选后勾选、复制、导出、批量替换都只算筛选出的</span>
-        </div>
-        <div class="saved-bar" id="savedBar">
-          <span id="savedInfo"></span>
-          <button type="button" id="clearSaved">清除记录</button>
-        </div>
-        <div class="filter-bar">
-          <div class="field">
-            <label for="filterColo">机房 / 地区</label>
-            <select id="filterColo" disabled>
-              <option value="">全部</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="filterMs">延迟上限（ms，空=不限）</label>
-            <input type="number" id="filterMs" min="1" step="10" inputmode="numeric" placeholder="不限" disabled />
-          </div>
-          <button type="button" id="filter100" disabled>只看 ≤100ms</button>
-          <button type="button" id="filterClear" disabled>清除筛选</button>
-          <span class="filter-count" id="filterCount"></span>
-        </div>
-        <div class="filter-bar">
-          <button type="button" id="retest" disabled>复测最快20条（各测3次取中位数）</button>
-          <div class="field">
-            <label for="fastN">最快条数</label>
-            <input type="number" id="fastN" value="10" min="1" max="999" step="1" inputmode="numeric" />
-          </div>
-          <button type="button" id="pickFast" class="blue" disabled>一键勾选最快N条</button>
+          <span class="hint">点「延迟(ms)」可切换排序；复制和批量替换只算勾选的，没勾选则算全部</span>
         </div>
         <div id="resultBox">
           <div class="empty">优选完的结果会出现在这里</div>
         </div>
         <div class="row">
           <button type="button" id="invert" disabled>反选</button>
-          <button type="button" id="reset" disabled>重置</button>
+          <button type="button" id="reset" disabled>清空</button>
           <button type="button" id="copy" class="blue" disabled>复制到剪贴板</button>
-          <button type="button" id="exportTxt" disabled>导出TXT</button>
-          <button type="button" id="exportCsv" disabled>导出CSV</button>
         </div>
       </section>
 
@@ -367,8 +323,6 @@
         var invertBtn = document.getElementById('invert');
         var resetBtn = document.getElementById('reset');
         var copyBtn = document.getElementById('copy');
-        var exportTxtBtn = document.getElementById('exportTxt');
-        var exportCsvBtn = document.getElementById('exportCsv');
         var toast = document.getElementById('toast');
         var templateLink = document.getElementById('templateLink');
         var batchSourceEl = document.getElementById('batchSource');
@@ -383,17 +337,6 @@
         var importScanBtn = document.getElementById('importScan');
         var scanRegionSelect = document.getElementById('scanRegion');
         var scanFileInput = document.getElementById('scanFile');
-        var filterColo = document.getElementById('filterColo');
-        var filterMsInput = document.getElementById('filterMs');
-        var filter100Btn = document.getElementById('filter100');
-        var filterClearBtn = document.getElementById('filterClear');
-        var filterCount = document.getElementById('filterCount');
-        var retestBtn = document.getElementById('retest');
-        var fastNInput = document.getElementById('fastN');
-        var pickFastBtn = document.getElementById('pickFast');
-        var savedBar = document.getElementById('savedBar');
-        var savedInfo = document.getElementById('savedInfo');
-        var clearSavedBtn = document.getElementById('clearSaved');
         var ipHint = document.getElementById('ipHint');
 
         var CF_PORTS = [443, 8443, 2053, 2083, 2087, 2096];
@@ -486,18 +429,18 @@
           KH: '柬埔寨', LA: '老挝', BN: '文莱'
         };
 
-        var results = []; // {domain, port, addr, ms, loc, colo, checked, retested, isIp}
+        var results = []; // {domain, port, addr, ms, loc, colo, checked, isIp}
+        // Raw scan-file contents stay in memory after import, so switching
+        // 提取地区 re-extracts from the original file(s) right away —
+        // no need to upload the same file again. scanLines tracks the
+        // exact lines the last extraction inserted, so a switch replaces
+        // only those and leaves manually entered lines untouched.
+        var scanTexts = [];
+        var scanLines = [];
         var running = false;
-        var retesting = false;
         var importing = false;
         var sortAsc = true;
         var toastTimer = null;
-        var filterValue = ''; // '' | 'colo:HKG' | 'loc:HK' | 'unknown'
-        var filterMaxMs = null;
-        var lastFilterSig = '';
-        var STORAGE_KEY = 'zai-xian-you-xuan-v1';
-        var resultsAt = null; // when current results were produced
-        var hasRecord = false; // a local record exists / was restored
 
         function showToast(msg, duration) {
           toast.textContent = msg;
@@ -532,95 +475,6 @@
           ipHint.hidden = !hasIp;
         }
 
-        // ---- 本机记录：待选列表 + 上次结果（不存节点链接模板）----
-        function persist() {
-          try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify({
-              input: input.value,
-              results: results,
-              resultsAt: resultsAt,
-              scanRegion: scanRegionSelect.value
-            }));
-            hasRecord = true;
-          } catch (e) { /* storage unavailable: page still works */ }
-          updateSavedBar();
-        }
-
-        function fmtTime(ts) {
-          var d = new Date(ts);
-          function p(n) { return (n < 10 ? '0' : '') + n; }
-          return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
-            ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
-        }
-
-        function updateSavedBar() {
-          if (!hasRecord || (!results.length && !input.value.trim())) {
-            savedBar.classList.remove('on');
-            return;
-          }
-          var parts = [];
-          if (results.length) {
-            parts.push('本机记录：结果 ' + results.length + ' 条' +
-              (resultsAt ? '，保存于 ' + fmtTime(resultsAt) : ''));
-          } else {
-            parts.push('本机记录：待选列表已保存');
-          }
-          savedInfo.textContent = parts.join(' · ');
-          savedBar.classList.add('on');
-        }
-
-        function restoreSaved() {
-          var raw = null;
-          try { raw = localStorage.getItem(STORAGE_KEY); } catch (e) { return; }
-          if (!raw) return;
-          try {
-            var data = JSON.parse(raw);
-            if (!data || typeof data !== 'object') return;
-            if (typeof data.input === 'string') input.value = data.input;
-            if (Array.isArray(data.results)) {
-              results = data.results.filter(function (r) {
-                return r && typeof r.addr === 'string' && typeof r.domain === 'string' &&
-                  typeof r.port === 'number' && (typeof r.ms === 'number' || r.ms === null);
-              }).map(function (r) {
-                var isIp = !!r.isIp || isIpHost(r.domain);
-                return {
-                  domain: r.domain, port: r.port, addr: r.addr,
-                  ms: typeof r.ms === 'number' ? r.ms : null,
-                  loc: typeof r.loc === 'string' ? r.loc : '',
-                  colo: typeof r.colo === 'string' ? r.colo : '',
-                  checked: r.checked !== false,
-                  retested: !!r.retested,
-                  isIp: isIp
-                };
-              });
-            }
-            resultsAt = (typeof data.resultsAt === 'number') ? data.resultsAt : null;
-            if (typeof data.scanRegion === 'string' &&
-                scanRegionSelect.querySelector('option[value="' + data.scanRegion + '"]')) {
-              scanRegionSelect.value = data.scanRegion;
-            }
-            updateScanLabel();
-            hasRecord = true;
-          } catch (e) { /* corrupted record: ignore */ }
-        }
-
-        clearSavedBtn.addEventListener('click', function () {
-          try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
-          hasRecord = false;
-          results = [];
-          resultsAt = null;
-          input.value = '';
-          filterValue = '';
-          filterMaxMs = null;
-          filterMsInput.value = '';
-          progressWrap.classList.remove('on');
-          updateLineCount();
-          renderResults();
-          setResultButtons();
-          updateSavedBar();
-          showToast('已清除本机记录');
-        });
-
         function randomPort() {
           return CF_PORTS[Math.floor(Math.random() * CF_PORTS.length)];
         }
@@ -637,14 +491,14 @@
         input.addEventListener('input', function () {
           updateLineCount();
           updateBatchHint();
-          persist();
         });
 
         document.getElementById('clear').addEventListener('click', function () {
           input.value = '';
+          scanTexts = [];
+          scanLines = [];
           updateLineCount();
           updateBatchHint();
-          persist();
           input.focus();
         });
 
@@ -668,7 +522,6 @@
           input.value = lines.join('\n');
           updateLineCount();
           updateBatchHint();
-          persist();
           return lines.length;
         }
 
@@ -751,7 +604,7 @@
           if (port === null) port = chosenPort();
           if (!(port >= 1 && port <= 65535)) return null;
           // #REGION suffix already stripped above; hintLoc/hintColo keep the
-          // region for filtering and the batch-replace alias (e.g. HK01).
+          // region for the batch-replace alias (e.g. HK01).
           return {
             domain: domain, port: port, addr: domain + ':' + port,
             loc: hintLoc, colo: hintColo, isIp: isIpHost(domain)
@@ -867,10 +720,7 @@
             var loc = text.match(/^loc=(\S+)/m);
             if (colo) result.colo = colo[1];
             if (loc) result.loc = loc[1];
-            if (colo || loc) {
-              renderResults();
-              if (!running && !retesting) persist();
-            }
+            if (colo || loc) renderResults();
           }).catch(function () {
             clearTimeout(timer);
           });
@@ -886,79 +736,17 @@
           });
         }
 
-        // ---- 筛选：机房/地区 + 延迟上限 ----
-        function passesFilter(r) {
-          // Rows without a measurement (legacy restore) survive the ms cap;
-          // measured IP rows are capped by their estimated ms like domains.
-          if (filterMaxMs !== null && r.ms !== null && r.ms > filterMaxMs) return false;
-          if (!filterValue) return true;
-          if (filterValue === 'unknown') return !r.colo && !r.loc;
-          var sep = filterValue.indexOf(':');
-          var kind = filterValue.slice(0, sep);
-          var code = filterValue.slice(sep + 1);
-          return kind === 'colo' ? r.colo === code : r.loc === code;
-        }
-
-        function filterActive() {
-          return !!filterValue || filterMaxMs !== null;
-        }
-
         function visibleResults() {
-          return sortedResults().filter(passesFilter);
-        }
-
-        // Rebuild the 机房/地区 dropdown from current results, keeping the
-        // selection. Only touches the DOM when the option set changed, so
-        // it never interrupts the user mid-selection.
-        function updateFilterOptions() {
-          var coloCount = {}, locCount = {}, unknown = 0;
-          results.forEach(function (r) {
-            if (r.colo) coloCount[r.colo] = (coloCount[r.colo] || 0) + 1;
-            if (r.loc) locCount[r.loc] = (locCount[r.loc] || 0) + 1;
-            if (!r.colo && !r.loc) unknown++;
-          });
-          var colos = Object.keys(coloCount).sort();
-          var locs = Object.keys(locCount).sort();
-          var sig = colos.map(function (c) { return c + coloCount[c]; }).join(',') +
-            '|' + locs.map(function (c) { return c + locCount[c]; }).join(',') +
-            '|' + unknown;
-          if (sig === lastFilterSig) return;
-          lastFilterSig = sig;
-          var html = '<option value="">全部</option>';
-          colos.forEach(function (c) {
-            html += '<option value="colo:' + esc(c) + '">机房 ' + esc(c) + '（' + coloCount[c] + '条）</option>';
-          });
-          locs.forEach(function (c) {
-            html += '<option value="loc:' + esc(c) + '">地区 ' +
-              esc(COUNTRY[c] || c) + ' ' + esc(c) + '（' + locCount[c] + '条）</option>';
-          });
-          if (unknown) {
-            html += '<option value="unknown">未知机房/地区（' + unknown + '条）</option>';
-          }
-          filterColo.innerHTML = html;
-          var stillThere = !filterValue || filterValue === 'unknown' ? unknown > 0 || !filterValue
-            : (filterValue.indexOf('colo:') === 0
-                ? !!coloCount[filterValue.slice(5)]
-                : !!locCount[filterValue.slice(4)]);
-          if (!stillThere) filterValue = '';
-          filterColo.value = filterValue;
+          return sortedResults();
         }
 
         function renderResults() {
-          updateFilterOptions();
           updateBatchHint();
           updateIpHint();
           var visible = visibleResults();
-          filterCount.textContent = results.length
-            ? '显示 ' + visible.length + ' / 共 ' + results.length + ' 条'
-            : '';
           if (!results.length) {
             resultBox.innerHTML = '<div class="empty">' +
               (running ? '正在优选，测通的会出现在这里' : '优选完的结果会出现在这里') + '</div>';
-            return;
-          }
-          if (!visible.length) {
-            resultBox.innerHTML = '<div class="empty">筛选后没有结果，换个机房或把延迟上限调大</div>';
             return;
           }
           var arrow = sortAsc ? ' ↑' : ' ↓';
@@ -972,13 +760,12 @@
                 (r.isIp ? '<span class="tag ip">IP条目·估算延迟（证书错误计时）</span>' : '') + '</td>' +
               '<td class="loc">' + esc(country) + '</td>' +
               '<td class="colo">' + esc(r.colo || '—') + '</td>' +
-              '<td class="ms">' + (r.ms === null ? '—' : r.ms) +
-                (r.retested ? '<span class="tag">复测</span>' : '') + '</td>' +
+              '<td class="ms">' + (r.ms === null ? '—' : r.ms) + '</td>' +
               '</tr>';
           }).join('');
           resultBox.innerHTML =
             '<table><thead><tr>' +
-            '<th class="check"><input type="checkbox" id="checkAll" aria-label="全选筛选出的" /></th>' +
+            '<th class="check"><input type="checkbox" id="checkAll" aria-label="全选" /></th>' +
             '<th>优选域名</th><th>国家地区</th><th>数据中心</th>' +
             '<th><button type="button" class="sort-btn" id="sortMs">延迟(ms)' + arrow + '</button></th>' +
             '</tr></thead><tbody>' + rows + '</tbody></table>';
@@ -987,15 +774,13 @@
           checkAll.checked = visible.every(function (r) { return r.checked; });
           checkAll.addEventListener('change', function () {
             visible.forEach(function (r) { r.checked = checkAll.checked; });
-            persist();
-            renderResults();
+              renderResults();
           });
           resultBox.querySelectorAll('input[type="checkbox"][data-idx]').forEach(function (box) {
             box.addEventListener('change', function () {
               results[parseInt(box.getAttribute('data-idx'), 10)].checked = box.checked;
               checkAll.checked = visible.every(function (r) { return r.checked; });
-              persist();
-              updateBatchHint();
+                  updateBatchHint();
             });
           });
           document.getElementById('sortMs').addEventListener('click', function () {
@@ -1005,24 +790,12 @@
         }
 
         function setResultButtons() {
-          var on = results.length > 0 && !running && !retesting;
+          var on = results.length > 0 && !running;
           invertBtn.disabled = !on;
           resetBtn.disabled = !on;
           copyBtn.disabled = !on;
-          exportTxtBtn.disabled = !on;
-          exportCsvBtn.disabled = !on;
-          // Retest / fastest-N only make sense for measured rows
-          // (domains and error-timed IPs both carry an ms value).
-          var hasMeasured = results.some(function (r) { return r.ms !== null; });
-          retestBtn.disabled = !on || !hasMeasured;
-          pickFastBtn.disabled = !on || !hasMeasured;
-          var filterOn = results.length > 0;
-          filterColo.disabled = !filterOn;
-          filterMsInput.disabled = !filterOn;
-          filter100Btn.disabled = !filterOn;
-          filterClearBtn.disabled = !filterOn;
-          importScanBtn.disabled = running || retesting;
-          scanRegionSelect.disabled = running || retesting;
+          importScanBtn.disabled = running;
+          scanRegionSelect.disabled = running;
         }
 
         function updateProgress(done, total, finished) {
@@ -1051,7 +824,6 @@
 
           running = true;
           results = [];
-          resultsAt = null;
           sortAsc = true;
           startBtn.disabled = true;
           importBtn.disabled = true;
@@ -1088,7 +860,7 @@
                 var r = {
                   domain: entry.domain, port: entry.port, addr: entry.addr,
                   ms: ms, loc: entry.loc || '', colo: entry.colo || '',
-                  checked: true, retested: false, isIp: !!entry.isIp
+                  checked: true, isIp: !!entry.isIp
                 };
                 results.push(r);
                 fillTrace(r);
@@ -1103,12 +875,10 @@
             running = false;
             startBtn.disabled = false;
             importBtn.disabled = false;
-            if (results.length) resultsAt = Date.now();
             renderResults();
             updateProgress(queue.length, queue.length, true);
             setResultButtons();
-            persist();
-            if (!results.length) {
+              if (!results.length) {
               showToast('一个都没测通：检查代理/TUN是不是开着，或把超时时间调大再试');
             } else if (ipTotal) {
               showToast('优选完成，' + results.length + '个可用。IP 条目是证书错误计时的估算延迟，准不准到客户端实测。', 5200);
@@ -1120,25 +890,19 @@
 
         invertBtn.addEventListener('click', function () {
           visibleResults().forEach(function (r) { r.checked = !r.checked; });
-          persist();
           renderResults();
         });
 
         resetBtn.addEventListener('click', function () {
           results = [];
-          resultsAt = null;
           sortAsc = true;
-          filterValue = '';
-          filterMaxMs = null;
-          filterMsInput.value = '';
           progressWrap.classList.remove('on');
           renderResults();
           setResultButtons();
-          persist();
+          showToast('已清空优选结果');
         });
 
-        // Copy/export source: checked among the filtered rows, else all
-        // filtered rows. Never reaches outside the current filter.
+        // Copy source: checked rows, else all rows.
         function selectedResults() {
           var visible = visibleResults();
           var picked = visible.filter(function (r) { return r.checked; });
@@ -1164,7 +928,7 @@
           document.body.appendChild(ta);
           ta.select();
           try { document.execCommand('copy'); done(); }
-          catch (e) { showToast('复制失败，用导出TXT代替'); }
+          catch (e) { showToast('复制失败，请手动选中复制'); }
           document.body.removeChild(ta);
         }
 
@@ -1184,145 +948,6 @@
           function p(n) { return (n < 10 ? '0' : '') + n; }
           return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
         }
-        exportTxtBtn.addEventListener('click', function () {
-          var list = selectedResults();
-          if (!list.length) { showToast('没有结果可以导出'); return; }
-          download('优选结果-' + stamp() + '.txt',
-            list.map(function (r) { return r.addr; }).join('\n') + '\n',
-            'text/plain;charset=utf-8');
-          showToast('已导出 ' + list.length + ' 条');
-        });
-        exportCsvBtn.addEventListener('click', function () {
-          var list = selectedResults();
-          if (!list.length) { showToast('没有结果可以导出'); return; }
-          function cell(v) {
-            v = String(v == null ? '' : v);
-            return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
-          }
-          var rows = [['优选域名', '国家地区', '数据中心', '延迟(ms)']];
-          list.forEach(function (r) {
-            rows.push([r.addr, r.loc ? (COUNTRY[r.loc] || r.loc) : '', r.colo || '',
-              r.ms === null ? '' : r.ms]);
-          });
-          var csv = '﻿' + rows.map(function (row) { return row.map(cell).join(','); }).join('\n') + '\n';
-          download('优选结果-' + stamp() + '.csv', csv, 'text/csv;charset=utf-8');
-          showToast('已导出 ' + list.length + ' 条');
-        });
-
-        // ---- 筛选控件 ----
-        filterColo.addEventListener('change', function () {
-          filterValue = filterColo.value;
-          renderResults();
-        });
-        filterMsInput.addEventListener('input', function () {
-          var v = parseInt(filterMsInput.value, 10);
-          filterMaxMs = (isNaN(v) || v <= 0) ? null : v;
-          renderResults();
-        });
-        filter100Btn.addEventListener('click', function () {
-          filterMsInput.value = 100;
-          filterMaxMs = 100;
-          renderResults();
-        });
-        filterClearBtn.addEventListener('click', function () {
-          filterValue = '';
-          filterColo.value = '';
-          filterMaxMs = null;
-          filterMsInput.value = '';
-          renderResults();
-        });
-
-        // ---- 一键勾选最快 N 条（筛选范围内）----
-        pickFastBtn.addEventListener('click', function () {
-          if (!results.length || running || retesting) return;
-          var n = clampInt(fastNInput, 10, 1, 999);
-          var fastest = visibleResults()
-            .filter(function (r) { return r.ms !== null; })
-            .sort(function (a, b) { return a.ms - b.ms; }).slice(0, n);
-          if (!fastest.length) { showToast('筛选后没有测过延迟的结果，先放宽筛选'); return; }
-          results.forEach(function (r) { r.checked = false; });
-          fastest.forEach(function (r) { r.checked = true; });
-          sortAsc = true;
-          persist();
-          renderResults();
-          showToast('已勾选最快 ' + fastest.length + ' 条，可直接批量替换或复制');
-        });
-
-        // ---- 复测最快 20 条：各测 3 次取中位数 ----
-        function median(nums) {
-          var s = nums.slice().sort(function (a, b) { return a - b; });
-          var mid = Math.floor(s.length / 2);
-          return s.length % 2 ? s[mid] : Math.round((s[mid - 1] + s[mid]) / 2);
-        }
-
-        retestBtn.addEventListener('click', function () {
-          if (!results.length || running || retesting) return;
-          var targets = visibleResults()
-            .filter(function (r) { return r.ms !== null; })
-            .sort(function (a, b) { return a.ms - b.ms; }).slice(0, 20);
-          if (!targets.length) { showToast('筛选后没有可复测的结果，先放宽筛选'); return; }
-          var timeoutMs = clampInt(timeoutInput, 500, 100, 15000);
-          retesting = true;
-          startBtn.disabled = true;
-          importBtn.disabled = true;
-          setResultButtons();
-          progressWrap.classList.add('on');
-          var totalTests = targets.length * 3;
-          var doneTests = 0;
-          function showRetestProgress() {
-            progressFill.style.width = Math.round(doneTests / totalTests * 100) + '%';
-            progressCount.textContent = doneTests + '/' + totalTests;
-            progressStatus.textContent = '正在复测最快 ' + targets.length + ' 条（每条 3 次取中位数）…';
-          }
-          showRetestProgress();
-
-          var next = 0, failed = 0;
-          function worker() {
-            if (next >= targets.length) return Promise.resolve();
-            var r = targets[next++];
-            var samples = [];
-            var chain = Promise.resolve();
-            [0, 1, 2].forEach(function () {
-              chain = chain.then(function () {
-                return testOne(r, timeoutMs).then(function (ms) {
-                  doneTests++;
-                  if (ms !== null) samples.push(ms);
-                  showRetestProgress();
-                });
-              });
-            });
-            return chain.then(function () {
-              if (samples.length) {
-                r.ms = median(samples);
-                r.retested = true;
-              } else {
-                failed++;
-              }
-              if (!r.colo) fillTrace(r);
-              renderResults();
-              return worker();
-            });
-          }
-          var workers = [];
-          for (var i = 0; i < Math.min(4, targets.length); i++) workers.push(worker());
-          Promise.all(workers).then(function () {
-            retesting = false;
-            startBtn.disabled = false;
-            importBtn.disabled = false;
-            sortAsc = true;
-            resultsAt = Date.now();
-            progressFill.style.width = '100%';
-            progressCount.textContent = totalTests + '/' + totalTests;
-            progressStatus.innerHTML = '<span class="done">复测完成，已按中位数重新排序</span>';
-            renderResults();
-            setResultButtons();
-            persist();
-            showToast(failed
-              ? '复测完成，' + failed + ' 条 3 次都没测通，保留原延迟'
-              : '复测完成，已按中位数重新排序', 3600);
-          });
-        });
-
         // ---- 导入扫描文件：按所选地区提取 ----
         // OTC formats: ip:port,CC,AS,org,COLO,... /
         // ip:port,有效优选,CC,AS,org,COLO,exitIP,... / ip:port#CC
@@ -1345,7 +970,9 @@
         }
         scanRegionSelect.addEventListener('change', function () {
           updateScanLabel();
-          persist();
+          // Already imported a scan file: re-extract the new region from
+          // the cached original and show it in 待选列表 immediately.
+          if (scanTexts.length) applyScanExtraction();
         });
 
         function regionTokens(rest) {
@@ -1415,38 +1042,63 @@
           return found;
         }
 
-        function importScanTexts(texts) {
-          var selected = scanRegionSelect.value;
-          var label = scanRegionLabel();
+        function extractedFromScan(selected) {
           var extracted = [];
           var seenAll = {};
-          texts.forEach(function (text) {
+          scanTexts.forEach(function (text) {
             extractScan(text, selected).forEach(function (item) {
               if (!seenAll[item.addr]) { seenAll[item.addr] = true; extracted.push(item); }
             });
           });
+          return extracted;
+        }
+
+        // Show the selected region's extraction in 待选列表: drop the
+        // lines the previous extraction inserted, then append the new
+        // region's lines (skipping any already listed manually).
+        function applyScanExtraction() {
+          var selected = scanRegionSelect.value;
+          var label = scanRegionLabel();
+          var extracted = extractedFromScan(selected);
+          var oldLines = {};
+          scanLines.forEach(function (line) { oldLines[line] = true; });
+          var kept = input.value.split(/\r?\n/).filter(function (line) {
+            return line.trim() && !oldLines[line.trim()];
+          });
+          var existing = {};
+          kept.forEach(function (line) {
+            var e = parseLine(line);
+            if (e) existing[e.addr] = true;
+          });
+          var fresh = extracted.filter(function (item) { return !existing[item.addr]; });
+          var newLines = fresh.map(function (item) {
+            return item.addr + (item.region ? '#' + item.region : '');
+          });
+          scanLines = newLines;
+          input.value = kept.concat(newLines).join('\n');
+          updateLineCount();
+          updateBatchHint();
           if (!extracted.length) {
             showToast(selected === 'ALL'
               ? '没提取到：检查是不是扫描文件，里面要有 ip:端口 的行'
-              : '没提取到 ' + label + '：检查是不是扫描文件，或里面没有 ' + label + ' 的行', 4200);
+              : '没提取到 ' + label + '：原文件里没有 ' + label + ' 的行，已清空上一地区的提取结果', 4200);
+          } else {
+            var dup = extracted.length - fresh.length;
+            showToast('提取' + label + ' ' + extracted.length + ' 条，新增 ' + fresh.length + ' 条' +
+              (dup ? '，去重 ' + dup + ' 条' : ''), 4200);
+          }
+        }
+
+        function importScanTexts(texts) {
+          var added = 0;
+          (texts || []).forEach(function (text) {
+            if (text && String(text).trim()) { scanTexts.push(String(text)); added++; }
+          });
+          if (!added && !scanTexts.length) {
+            showToast('没读到扫描文件内容，换个文件再试', 4200);
             return;
           }
-          var existing = {};
-          parseAll().forEach(function (e) { existing[e.addr] = true; });
-          var fresh = extracted.filter(function (item) { return !existing[item.addr]; });
-          if (fresh.length) {
-            var lines = fresh.map(function (item) {
-              return item.addr + (item.region ? '#' + item.region : '');
-            });
-            var current = input.value.replace(/\s+$/, '');
-            input.value = current ? current + '\n' + lines.join('\n') : lines.join('\n');
-            updateLineCount();
-            updateBatchHint();
-            persist();
-          }
-          var dup = extracted.length - fresh.length;
-          showToast('提取' + label + ' ' + extracted.length + ' 条，新增 ' + fresh.length + ' 条' +
-            (dup ? '，去重 ' + dup + ' 条' : ''), 4200);
+          applyScanExtraction();
         }
 
         function readScanFiles(files) {
@@ -1489,20 +1141,16 @@
         });
 
         // ---- 批量替换 ----
-        // Address source: checked filtered results, else all filtered
-        // results, else fall back to 待选列表 (parseAll strips #REGION and
-        // keeps the region for the alias). The fallback covers: not tested
-        // yet, every domain failed the test, or the filter hides all rows —
-        // batch replace must never be blocked just because testing found
-        // nothing (e.g. a list of raw IPs).
+        // Address source: checked results, else all results, else fall
+        // back to 待选列表 (parseAll strips #REGION and keeps the region
+        // for the alias). The fallback covers: not tested yet, or every
+        // domain failed the test — batch replace must never be blocked
+        // just because testing found nothing (e.g. a list of raw IPs).
         function batchEntries() {
           if (results.length) {
-            var visible = visibleResults();
-            var suffix = filterActive() ? '（筛选后）' : '';
-            var checked = visible.filter(function (r) { return r.checked; });
-            if (checked.length) return { entries: checked, label: '已勾选的优选结果' + suffix };
-            if (visible.length) return { entries: visible, label: '全部优选结果' + suffix };
-            return { entries: parseAll(), label: '待选列表（筛选后无可用结果，已直接用待选列表）' };
+            var checked = visibleResults().filter(function (r) { return r.checked; });
+            if (checked.length) return { entries: checked, label: '已勾选的优选结果' };
+            return { entries: visibleResults(), label: '全部优选结果' };
           }
           return { entries: parseAll(), label: '待选列表' };
         }
@@ -1704,11 +1352,10 @@
         }
         recheckExitBtn.addEventListener('click', detectExit);
 
-        restoreSaved();
+        updateScanLabel();
         updateLineCount();
         renderResults();
         setResultButtons();
-        updateSavedBar();
         detectExit();
       })();
     </script>
