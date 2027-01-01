@@ -1,0 +1,950 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="data:," />
+    <title>在线优选</title>
+    <style>
+      button, select, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+      * { box-sizing: border-box; }
+      :root {
+        --bg: #f5f7fa;
+        --panel: #ffffff;
+        --panel2: #f0f3f7;
+        --text: #1c2733;
+        --muted: #71808f;
+        --line: #e1e7ee;
+        --green: #0aa873;
+        --green-dark: #07895d;
+        --blue: #2470e0;
+        --blue-dark: #1a5dc2;
+        --orange: #f08a1d;
+        --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+        font-size: 15px;
+        line-height: 1.55;
+      }
+      main { max-width: 980px; margin: 0 auto; padding: 22px 16px 44px; }
+      h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: .01em; }
+      .sub { color: var(--muted); margin: 0 0 16px; font-size: 13.5px; }
+      section {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 18px;
+        margin-bottom: 16px;
+        box-shadow: 0 1px 3px rgba(28, 39, 51, .04);
+      }
+      .sec-head {
+        display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+        margin-bottom: 14px;
+      }
+      .sec-head h2 { font-size: 17px; margin: 0; }
+      .sec-head .hint { color: var(--muted); font-size: 13px; }
+      .controls {
+        display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: end;
+        margin-bottom: 14px;
+      }
+      .field { display: flex; flex-direction: column; gap: 5px; }
+      .field label { font-size: 13px; color: var(--muted); }
+      .field input[type="number"], .field select {
+        border: 1px solid var(--line); border-radius: 9px;
+        background: var(--panel2); color: var(--text);
+        padding: 7px 10px; font-size: 15px; font-family: inherit;
+        min-height: 40px;
+      }
+      .field input[type="number"] { width: 110px; }
+      .field select { min-width: 118px; }
+      textarea:focus, input:focus, select:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+      button {
+        border: 1px solid var(--line);
+        background: var(--panel2);
+        color: var(--text);
+        border-radius: 10px;
+        padding: 8px 16px;
+        font-size: 14.5px;
+        font-family: inherit;
+        cursor: pointer;
+        min-height: 40px;
+      }
+      button:active { transform: translateY(1px); }
+      button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+      button.primary { background: var(--green); border-color: var(--green); color: #fff; font-weight: 600; padding: 8px 26px; }
+      button.primary:hover:not(:disabled) { background: var(--green-dark); }
+      button.blue { background: var(--blue); border-color: var(--blue); color: #fff; }
+      button.blue:hover:not(:disabled) { background: var(--blue-dark); }
+      button.orange { background: var(--orange); border-color: var(--orange); color: #fff; }
+      .textarea-wrap { position: relative; }
+      textarea {
+        width: 100%;
+        min-height: 240px;
+        resize: vertical;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fbfcfe;
+        color: var(--text);
+        font-family: var(--mono);
+        font-size: 13px;
+        line-height: 1.75;
+        padding: 10px 12px;
+        display: block;
+      }
+      .list-bar {
+        display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+        margin-top: 10px; font-size: 13.5px; color: var(--muted);
+      }
+      .list-bar b { color: var(--text); font-variant-numeric: tabular-nums; }
+      .list-bar button { min-height: 34px; padding: 4px 14px; font-size: 13.5px; }
+      .progress-wrap { margin-top: 16px; display: none; }
+      .progress-wrap.on { display: block; }
+      .progress-track { height: 12px; border-radius: 7px; background: var(--panel2); overflow: hidden; }
+      .progress-fill {
+        height: 100%; width: 0%; border-radius: 7px;
+        background: linear-gradient(90deg, var(--blue), var(--green));
+        transition: width .2s ease;
+      }
+      .progress-text {
+        display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+        margin-top: 8px; font-size: 13.5px; color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .progress-text .done { color: var(--green-dark); font-weight: 600; }
+      table { width: 100%; border-collapse: collapse; font-size: 14px; }
+      th, td { text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+      th { color: var(--muted); font-weight: 500; font-size: 13px; white-space: nowrap; }
+      th .sort-btn {
+        border: 0; background: none; padding: 0; min-height: 0;
+        color: inherit; font-size: inherit; font-weight: inherit; cursor: pointer;
+      }
+      th .sort-btn:hover { color: var(--blue); }
+      td.domain { font-family: var(--mono); font-size: 13px; word-break: break-all; }
+      td.ms { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+      td.check, th.check { width: 36px; text-align: center; }
+      td.check input { width: 17px; height: 17px; accent-color: var(--green); cursor: pointer; }
+      td.loc, td.colo { white-space: nowrap; }
+      .empty { color: var(--muted); text-align: center; padding: 26px 10px; font-size: 14px; }
+      .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+      .ta-label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+      .ta-label.output-label { margin-top: 16px; }
+      textarea.template { min-height: 76px; }
+      textarea.output { min-height: 190px; }
+      .batch-count { color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+      .toast {
+        position: fixed; left: 50%; bottom: calc(24px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        transform: translateX(-50%) translateY(16px);
+        background: var(--text); color: #fff;
+        padding: 10px 20px; border-radius: 99px; font-size: 14px;
+        opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+        max-width: calc(100vw - 32px); text-align: center; z-index: 10;
+      }
+      .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+      @media (max-width: 560px) {
+        main { padding: 16px 10px 38px; }
+        section { padding: 14px 12px; }
+        th, td { padding: 7px 5px; }
+        .field input[type="number"] { width: 96px; }
+        button.primary { flex: 1; }
+        td.loc, td.colo { white-space: normal; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .progress-fill, .toast { transition: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>在线优选</h1>
+      <p class="sub">仅支持 Cloudflare CDN 上可正常访问的网站域名</p>
+
+      <section aria-labelledby="h-list">
+        <div class="sec-head">
+          <h2 id="h-list">待选列表</h2>
+          <span class="hint">浏览器逐个请求域名测延迟，只保留能连通的</span>
+        </div>
+        <div class="controls">
+          <div class="field">
+            <label for="timeout">超时时间（ms）</label>
+            <input type="number" id="timeout" value="500" min="100" max="15000" step="100" inputmode="numeric" />
+          </div>
+          <div class="field">
+            <label for="concurrency">并发线程</label>
+            <input type="number" id="concurrency" value="16" min="1" max="64" step="1" inputmode="numeric" />
+          </div>
+          <div class="field">
+            <label for="port">优选端口</label>
+            <select id="port">
+              <option value="random" selected>随机端口</option>
+              <option value="443">443</option>
+              <option value="8443">8443</option>
+              <option value="2053">2053</option>
+              <option value="2083">2083</option>
+              <option value="2087">2087</option>
+              <option value="2096">2096</option>
+            </select>
+          </div>
+          <button type="button" id="importCf" class="orange">CF域名导入</button>
+          <button type="button" id="start" class="primary">优选延迟</button>
+        </div>
+        <div class="textarea-wrap">
+          <textarea id="input" spellcheck="false" placeholder="域名格式（一行一条）：&#10;example.com&#10;example.com:443&#10;example.com:8443&#10;https://example.com&#10;&#10;没写端口的按上面选的优选端口测，点「CF域名导入」可填入一批 CF 域名"></textarea>
+        </div>
+        <div class="list-bar">
+          <span>共 <b id="lineCount">0</b> 行</span>
+          <button type="button" id="clear">清空</button>
+        </div>
+        <div class="progress-wrap" id="progressWrap">
+          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="progress-text">
+            <span id="progressStatus">正在优选…</span>
+            <span id="progressCount">0/0</span>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="h-result">
+        <div class="sec-head">
+          <h2 id="h-result">优选结果</h2>
+          <span class="hint">点「延迟(ms)」可切换排序</span>
+        </div>
+        <div id="resultBox">
+          <div class="empty">优选完的结果会出现在这里</div>
+        </div>
+        <div class="row">
+          <button type="button" id="invert" disabled>反选</button>
+          <button type="button" id="reset" disabled>重置</button>
+          <button type="button" id="copy" class="blue" disabled>复制到剪贴板</button>
+          <button type="button" id="exportTxt" disabled>导出TXT</button>
+          <button type="button" id="exportCsv" disabled>导出CSV</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="h-batch">
+        <div class="sec-head">
+          <h2 id="h-batch">批量替换</h2>
+          <span class="hint">粘贴一条节点链接，只换地址和端口，host/sni 等参数不变。节点链接只在本机处理，不上传</span>
+        </div>
+        <label class="ta-label" for="templateLink">节点链接模板（vless / trojan / vmess / ss / socks 等，一条）</label>
+        <textarea id="templateLink" class="template" spellcheck="false" placeholder="vless://uuid@原地址:443?encryption=none&amp;security=tls&amp;type=ws&amp;host=你的域名&amp;path=/路径#备注"></textarea>
+        <div class="list-bar">
+          <span id="batchSource">地址来源：暂无，先优选或在待选列表填域名</span>
+        </div>
+        <div class="row">
+          <button type="button" id="batchGen" class="primary">批量生成</button>
+          <button type="button" id="batchCopy" class="blue" disabled>复制结果</button>
+          <button type="button" id="batchExport" disabled>导出TXT</button>
+          <span class="batch-count" id="batchCount"></span>
+        </div>
+        <label class="ta-label output-label" for="batchOutput">生成结果</label>
+        <textarea id="batchOutput" class="output" spellcheck="false" readonly placeholder="生成后每行一条新链接，备注自动编号，如 #HK01"></textarea>
+      </section>
+    </main>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      (function () {
+        var input = document.getElementById('input');
+        var lineCount = document.getElementById('lineCount');
+        var timeoutInput = document.getElementById('timeout');
+        var concurrencyInput = document.getElementById('concurrency');
+        var portSelect = document.getElementById('port');
+        var importBtn = document.getElementById('importCf');
+        var startBtn = document.getElementById('start');
+        var progressWrap = document.getElementById('progressWrap');
+        var progressFill = document.getElementById('progressFill');
+        var progressStatus = document.getElementById('progressStatus');
+        var progressCount = document.getElementById('progressCount');
+        var resultBox = document.getElementById('resultBox');
+        var invertBtn = document.getElementById('invert');
+        var resetBtn = document.getElementById('reset');
+        var copyBtn = document.getElementById('copy');
+        var exportTxtBtn = document.getElementById('exportTxt');
+        var exportCsvBtn = document.getElementById('exportCsv');
+        var toast = document.getElementById('toast');
+        var templateLink = document.getElementById('templateLink');
+        var batchSourceEl = document.getElementById('batchSource');
+        var batchGenBtn = document.getElementById('batchGen');
+        var batchCopyBtn = document.getElementById('batchCopy');
+        var batchExportBtn = document.getElementById('batchExport');
+        var batchCount = document.getElementById('batchCount');
+        var batchOutput = document.getElementById('batchOutput');
+
+        var CF_PORTS = [443, 8443, 2053, 2083, 2087, 2096];
+        var CF_DOMAINS_URL = 'https://raw.githubusercontent.com/cmliu/CF-Pages-BestCF/main/cf_domains.txt';
+
+        // Fallback pool: well-known sites served through the Cloudflare CDN.
+        var CF_DOMAINS = [
+          'dash.cloudflare.com', 'www.cloudflare.com', 'blog.cloudflare.com',
+          'developers.cloudflare.com', 'community.cloudflare.com', 'support.cloudflare.com',
+          'www.cloudflare-cn.com', 'one.one.one.one', 'speed.cloudflare.com',
+          'gitlab.com', 'discord.com', 'discordapp.com', 'medium.com',
+          'www.digitalocean.com', 'www.namecheap.com', 'www.udemy.com',
+          'www.canva.com', 'www.patreon.com', 'www.fiverr.com',
+          'codepen.io', 'replit.com', 'www.yelp.com', 'www.etsy.com',
+          'www.shopify.com', 'www.zendesk.com', 'www.hubspot.com',
+          'www.intercom.com', 'www.notion.so', 'www.figma.com',
+          'www.dropbox.com', 'www.box.com', 'www.asana.com',
+          'www.monday.com', 'www.airtable.com', 'www.webflow.com',
+          'www.squarespace.com', 'www.wix.com', 'wordpress.com',
+          'www.tumblr.com', 'www.reddit.com', 'www.quora.com',
+          'www.pinterest.com', 'www.twitch.tv', 'www.vimeo.com',
+          'www.dailymotion.com', 'soundcloud.com', 'www.spotify.com',
+          'www.netflix.com', 'www.hulu.com', 'www.hbo.com',
+          'www.bbc.com', 'www.cnn.com', 'www.nytimes.com',
+          'www.theguardian.com', 'www.bloomberg.com', 'www.forbes.com',
+          'www.techcrunch.com', 'www.theverge.com', 'www.wired.com',
+          'www.producthunt.com', 'news.ycombinator.com', 'stackoverflow.com',
+          'www.npmjs.com', 'pypi.org', 'hub.docker.com',
+          'www.mozilla.org', 'www.wikipedia.org', 'archive.org',
+          'www.gofundme.com', 'www.kickstarter.com', 'www.indiegogo.com',
+          'www.booking.com', 'www.airbnb.com', 'www.expedia.com',
+          'www.tripadvisor.com', 'www.skyscanner.com', 'www.kayak.com',
+          'www.doordash.com', 'www.ubereats.com', 'www.grubhub.com',
+          'www.instacart.com', 'www.target.com', 'www.bestbuy.com',
+          'www.wayfair.com', 'www.chewy.com', 'www.sephora.com',
+          'www.nike.com', 'www.adidas.com', 'www.ikea.com',
+          'www.hm.com', 'www.zara.com', 'www.uniqlo.com',
+          'www.glassdoor.com', 'www.indeed.com', 'www.linkedin.com',
+          'www.upwork.com', 'www.freelancer.com', 'www.toptal.com',
+          'www.coursera.org', 'www.edx.org', 'www.khanacademy.org',
+          'www.duolingo.com', 'www.codecademy.com', 'www.freecodecamp.org',
+          'www.leetcode.com', 'www.hackerrank.com', 'www.codewars.com',
+          'www.bitbucket.org', 'www.atlassian.com', 'www.jetbrains.com',
+          'www.postman.com', 'www.sentry.io', 'www.datadoghq.com',
+          'www.newrelic.com', 'www.splunk.com', 'www.elastic.co',
+          'www.mongodb.com', 'www.redis.com', 'www.postgresql.org',
+          'www.mysql.com', 'www.oracle.com', 'www.ibm.com',
+          'www.salesforce.com', 'www.adobe.com', 'www.autodesk.com',
+          'www.unity.com', 'www.unrealengine.com', 'store.steampowered.com',
+          'www.epicgames.com', 'www.riotgames.com', 'www.blizzard.com',
+          'www.ea.com', 'www.ubisoft.com', 'www.nintendo.com',
+          'www.playstation.com', 'www.xbox.com', 'www.twitch.tv',
+          'www.crunchyroll.com', 'www.funimation.com', 'www.bilibili.com',
+          'www.vk.com', 'www.tiktok.com', 'www.snapchat.com',
+          'www.telegram.org', 'www.whatsapp.com', 'signal.org',
+          'www.zoom.us', 'www.webex.com', 'www.gotomeeting.com',
+          'www.calendly.com', 'www.docusign.com', 'www.hellosign.com',
+          'www.stripe.com', 'www.paypal.com', 'www.coinbase.com',
+          'www.binance.com', 'www.kraken.com', 'www.bitfinex.com',
+          'www.huobi.com', 'www.okx.com', 'www.bybit.com',
+          'www.tradingview.com', 'www.investing.com', 'www.coingecko.com'
+        ];
+
+        var COUNTRY = {
+          HK: '中国香港', CN: '中国', TW: '中国台湾', MO: '中国澳门',
+          JP: '日本', KR: '韩国', SG: '新加坡', MY: '马来西亚',
+          TH: '泰国', VN: '越南', PH: '菲律宾', ID: '印度尼西亚',
+          IN: '印度', AU: '澳大利亚', NZ: '新西兰', US: '美国',
+          CA: '加拿大', MX: '墨西哥', BR: '巴西', GB: '英国',
+          DE: '德国', FR: '法国', NL: '荷兰', ES: '西班牙',
+          IT: '意大利', CH: '瑞士', SE: '瑞典', NO: '挪威',
+          FI: '芬兰', DK: '丹麦', PL: '波兰', RU: '俄罗斯',
+          TR: '土耳其', AE: '阿联酋', SA: '沙特阿拉伯', ZA: '南非',
+          EG: '埃及', NG: '尼日利亚', AR: '阿根廷', CL: '智利',
+          CO: '哥伦比亚', PE: '秘鲁', IE: '爱尔兰', BE: '比利时',
+          AT: '奥地利', CZ: '捷克', HU: '匈牙利', RO: '罗马尼亚',
+          BG: '保加利亚', HR: '克罗地亚', RS: '塞尔维亚', UA: '乌克兰',
+          IL: '以色列', QA: '卡塔尔', KW: '科威特', PK: '巴基斯坦',
+          BD: '孟加拉国', LK: '斯里兰卡', NP: '尼泊尔', MM: '缅甸',
+          KH: '柬埔寨', LA: '老挝', BN: '文莱'
+        };
+
+        var results = []; // {domain, port, addr, ms, loc, colo, checked}
+        var running = false;
+        var importing = false;
+        var sortAsc = true;
+        var toastTimer = null;
+
+        function showToast(msg, duration) {
+          toast.textContent = msg;
+          toast.classList.add('on');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () { toast.classList.remove('on'); }, duration || 2600);
+        }
+
+        function esc(s) {
+          return String(s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+          });
+        }
+
+        function randomPort() {
+          return CF_PORTS[Math.floor(Math.random() * CF_PORTS.length)];
+        }
+
+        function chosenPort() {
+          return portSelect.value === 'random' ? randomPort() : parseInt(portSelect.value, 10);
+        }
+
+        function updateLineCount() {
+          var n = input.value.split(/\r?\n/).filter(function (l) { return l.trim(); }).length;
+          lineCount.textContent = n;
+        }
+        input.addEventListener('input', function () {
+          updateLineCount();
+          updateBatchHint();
+        });
+
+        document.getElementById('clear').addEventListener('click', function () {
+          input.value = '';
+          updateLineCount();
+          updateBatchHint();
+          input.focus();
+        });
+
+        function normalizeImportedDomain(raw) {
+          var domain = String(raw || '').trim().toLowerCase();
+          domain = domain.replace(/^https?:\/\//, '').split(/[\s,;|/]+/)[0].split(':')[0];
+          if (!/^[a-z0-9._-]+$/.test(domain) || domain.indexOf('.') === -1) return '';
+          return domain;
+        }
+
+        function importDomains(domains) {
+          var seen = {};
+          var lines = [];
+          domains.forEach(function (raw) {
+            var domain = normalizeImportedDomain(raw);
+            if (!domain || seen[domain]) return;
+            seen[domain] = true;
+            lines.push(domain + ':' + chosenPort());
+          });
+          if (!lines.length) return 0;
+          input.value = lines.join('\n');
+          updateLineCount();
+          updateBatchHint();
+          return lines.length;
+        }
+
+        importBtn.addEventListener('click', function () {
+          if (importing || running) return;
+          importing = true;
+          importBtn.disabled = true;
+          startBtn.disabled = true;
+          var oldText = importBtn.textContent;
+          importBtn.textContent = '导入中…';
+
+          var controller = ('AbortController' in window) ? new AbortController() : null;
+          var timer = setTimeout(function () {
+            if (controller) controller.abort();
+          }, 15000);
+
+          fetch(CF_DOMAINS_URL, {
+            cache: 'no-store',
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            signal: controller ? controller.signal : undefined
+          }).then(function (resp) {
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            return resp.text();
+          }).then(function (text) {
+            var count = importDomains(text.split(/\r?\n/));
+            if (!count) throw new Error('Empty domain list');
+            showToast('已导入完整域名池 ' + count + ' 个 CF 域名');
+          }).catch(function () {
+            var count = importDomains(CF_DOMAINS);
+            showToast('完整域名池拉取失败，已导入内置 ' + count + ' 个 CF 域名', 4200);
+          }).then(function () {
+            clearTimeout(timer);
+            importing = false;
+            importBtn.disabled = running;
+            startBtn.disabled = running;
+            importBtn.textContent = oldText;
+          });
+        });
+
+        // One line -> {domain, port} or null. Port falls back to the
+        // 优选端口 selection (random per entry when 随机端口 is chosen).
+        function parseLine(raw) {
+          var line = raw.trim();
+          if (!line) return null;
+          var hash = line.indexOf('#');
+          if (hash !== -1) line = line.slice(0, hash).trim();
+          var dollar = line.indexOf('$');
+          if (dollar !== -1) line = line.slice(0, dollar).trim();
+          line = line.split(/[\s,;|]+/).filter(Boolean)[0] || '';
+          line = line.replace(/^https?:\/\//i, '');
+          var slash = line.indexOf('/');
+          if (slash !== -1) line = line.slice(0, slash);
+          if (!line) return null;
+          var domain, port = null;
+          var v6 = line.match(/^\[([0-9a-fA-F:]+)\](?::(\d{1,5}))?$/);
+          if (v6) {
+            domain = '[' + v6[1].toLowerCase() + ']';
+            if (v6[2]) port = parseInt(v6[2], 10);
+          } else {
+            var m = line.match(/^([A-Za-z0-9._-]+)(?::(\d{1,5}))?$/);
+            if (!m) return null;
+            domain = m[1].toLowerCase();
+            if (m[2]) port = parseInt(m[2], 10);
+            if (domain.indexOf('.') === -1) return null;
+          }
+          if (port === null) port = chosenPort();
+          if (!(port >= 1 && port <= 65535)) return null;
+          return { domain: domain, port: port, addr: domain + ':' + port };
+        }
+
+        function parseAll() {
+          var seen = {};
+          var entries = [];
+          input.value.split(/\r?\n/).forEach(function (raw) {
+            var e = parseLine(raw);
+            if (!e || seen[e.addr]) return;
+            seen[e.addr] = true;
+            entries.push(e);
+          });
+          return entries;
+        }
+
+        function clampInt(el, fallback, min, max) {
+          var v = parseInt(el.value, 10);
+          if (isNaN(v)) v = fallback;
+          v = Math.max(min, Math.min(max, v));
+          el.value = v;
+          return v;
+        }
+
+        // Time an HTTPS request to /cdn-cgi/trace. no-cors so any
+        // reachable domain counts even without CORS headers.
+        function testOne(entry, timeoutMs) {
+          return new Promise(function (resolve) {
+            var controller = ('AbortController' in window) ? new AbortController() : null;
+            var timer = setTimeout(function () {
+              if (controller) controller.abort();
+            }, timeoutMs);
+            var url = 'https://' + entry.domain + ':' + entry.port + '/cdn-cgi/trace';
+            var t0 = performance.now();
+            fetch(url, {
+              mode: 'no-cors',
+              cache: 'no-store',
+              credentials: 'omit',
+              referrerPolicy: 'no-referrer',
+              signal: controller ? controller.signal : undefined
+            }).then(function () {
+              clearTimeout(timer);
+              resolve(Math.round(performance.now() - t0));
+            }).catch(function () {
+              clearTimeout(timer);
+              resolve(null);
+            });
+          });
+        }
+
+        // Best effort: read colo/loc from the trace response. Only works
+        // when the domain sends CORS headers; otherwise stays blank.
+        function fillTrace(result) {
+          var controller = ('AbortController' in window) ? new AbortController() : null;
+          var timer = setTimeout(function () {
+            if (controller) controller.abort();
+          }, 3000);
+          fetch('https://' + result.domain + ':' + result.port + '/cdn-cgi/trace', {
+            mode: 'cors',
+            cache: 'no-store',
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            signal: controller ? controller.signal : undefined
+          }).then(function (resp) {
+            return resp.text();
+          }).then(function (text) {
+            clearTimeout(timer);
+            var colo = text.match(/^colo=(\S+)/m);
+            var loc = text.match(/^loc=(\S+)/m);
+            if (colo) result.colo = colo[1];
+            if (loc) result.loc = loc[1];
+            if (colo || loc) renderResults();
+          }).catch(function () {
+            clearTimeout(timer);
+          });
+        }
+
+        function sortedResults() {
+          return results.slice().sort(function (a, b) {
+            return sortAsc ? a.ms - b.ms : b.ms - a.ms;
+          });
+        }
+
+        function renderResults() {
+          updateBatchHint();
+          if (!results.length) {
+            resultBox.innerHTML = '<div class="empty">' +
+              (running ? '正在优选，测通的会出现在这里' : '优选完的结果会出现在这里') + '</div>';
+            return;
+          }
+          var arrow = sortAsc ? ' ↑' : ' ↓';
+          var rows = sortedResults().map(function (r) {
+            var idx = results.indexOf(r);
+            var country = r.loc ? (COUNTRY[r.loc] || r.loc) : '—';
+            return '<tr>' +
+              '<td class="check"><input type="checkbox" data-idx="' + idx + '"' +
+                (r.checked ? ' checked' : '') + ' aria-label="选择 ' + esc(r.addr) + '" /></td>' +
+              '<td class="domain">' + esc(r.addr) + '</td>' +
+              '<td class="loc">' + esc(country) + '</td>' +
+              '<td class="colo">' + esc(r.colo || '—') + '</td>' +
+              '<td class="ms">' + r.ms + '</td>' +
+              '</tr>';
+          }).join('');
+          resultBox.innerHTML =
+            '<table><thead><tr>' +
+            '<th class="check"><input type="checkbox" id="checkAll" aria-label="全选" /></th>' +
+            '<th>优选域名</th><th>国家地区</th><th>数据中心</th>' +
+            '<th><button type="button" class="sort-btn" id="sortMs">延迟(ms)' + arrow + '</button></th>' +
+            '</tr></thead><tbody>' + rows + '</tbody></table>';
+
+          var checkAll = document.getElementById('checkAll');
+          checkAll.checked = results.every(function (r) { return r.checked; });
+          checkAll.addEventListener('change', function () {
+            results.forEach(function (r) { r.checked = checkAll.checked; });
+            renderResults();
+          });
+          resultBox.querySelectorAll('input[type="checkbox"][data-idx]').forEach(function (box) {
+            box.addEventListener('change', function () {
+              results[parseInt(box.getAttribute('data-idx'), 10)].checked = box.checked;
+              checkAll.checked = results.every(function (r) { return r.checked; });
+              updateBatchHint();
+            });
+          });
+          document.getElementById('sortMs').addEventListener('click', function () {
+            sortAsc = !sortAsc;
+            renderResults();
+          });
+        }
+
+        function setResultButtons() {
+          var on = results.length > 0 && !running;
+          invertBtn.disabled = !on;
+          resetBtn.disabled = !on;
+          copyBtn.disabled = !on;
+          exportTxtBtn.disabled = !on;
+          exportCsvBtn.disabled = !on;
+        }
+
+        function updateProgress(done, total, finished) {
+          progressFill.style.width = (total ? Math.round(done / total * 100) : 0) + '%';
+          progressCount.textContent = done + '/' + total;
+          if (finished) {
+            progressStatus.innerHTML = '<span class="done">优选完成，' + results.length + '个可用</span>';
+          } else {
+            progressStatus.textContent = '正在优选… 已测通 ' + results.length + ' 个';
+          }
+        }
+
+        startBtn.addEventListener('click', function () {
+          if (running) return;
+          var queue = parseAll();
+          if (!queue.length) {
+            showToast('待选列表是空的，先点「CF域名导入」或自己粘贴域名');
+            input.focus();
+            return;
+          }
+          var timeoutMs = clampInt(timeoutInput, 500, 100, 15000);
+          var concurrency = clampInt(concurrencyInput, 16, 1, 64);
+
+          running = true;
+          results = [];
+          sortAsc = true;
+          startBtn.disabled = true;
+          importBtn.disabled = true;
+          setResultButtons();
+          progressWrap.classList.add('on');
+          renderResults();
+          updateProgress(0, queue.length, false);
+
+          var next = 0, done = 0;
+          var renderQueued = false;
+          function scheduleRender() {
+            if (renderQueued) return;
+            renderQueued = true;
+            setTimeout(function () {
+              renderQueued = false;
+              renderResults();
+              updateProgress(done, queue.length, false);
+            }, 150);
+          }
+          function worker() {
+            if (next >= queue.length) return Promise.resolve();
+            var entry = queue[next++];
+            return testOne(entry, timeoutMs).then(function (ms) {
+              done++;
+              if (ms !== null) {
+                var r = {
+                  domain: entry.domain, port: entry.port, addr: entry.addr,
+                  ms: ms, loc: '', colo: '', checked: true
+                };
+                results.push(r);
+                fillTrace(r);
+              }
+              scheduleRender();
+              return worker();
+            });
+          }
+          var workers = [];
+          for (var i = 0; i < Math.min(concurrency, queue.length); i++) workers.push(worker());
+          Promise.all(workers).then(function () {
+            running = false;
+            startBtn.disabled = false;
+            importBtn.disabled = false;
+            renderResults();
+            updateProgress(queue.length, queue.length, true);
+            setResultButtons();
+            if (!results.length) {
+              showToast('一个都没测通：检查代理/TUN是不是开着，或把超时时间调大再试');
+            } else {
+              showToast('优选完成，' + results.length + '个可用');
+            }
+          });
+        });
+
+        invertBtn.addEventListener('click', function () {
+          results.forEach(function (r) { r.checked = !r.checked; });
+          renderResults();
+        });
+
+        resetBtn.addEventListener('click', function () {
+          results = [];
+          sortAsc = true;
+          progressWrap.classList.remove('on');
+          renderResults();
+          setResultButtons();
+        });
+
+        function selectedResults() {
+          var picked = sortedResults().filter(function (r) { return r.checked; });
+          return picked.length ? picked : sortedResults();
+        }
+
+        copyBtn.addEventListener('click', function () {
+          var list = selectedResults();
+          if (!list.length) { showToast('没有结果可以复制'); return; }
+          var text = list.map(function (r) { return r.addr; }).join('\n');
+          function done() { showToast('已复制 ' + list.length + ' 条到剪贴板'); }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
+          } else {
+            fallbackCopy(text, done);
+          }
+        });
+        function fallbackCopy(text, done) {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); done(); }
+          catch (e) { showToast('复制失败，用导出TXT代替'); }
+          document.body.removeChild(ta);
+        }
+
+        function download(filename, text, type) {
+          var blob = new Blob([text], { type: type });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        }
+        function stamp() {
+          var d = new Date();
+          function p(n) { return (n < 10 ? '0' : '') + n; }
+          return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+        }
+        exportTxtBtn.addEventListener('click', function () {
+          var list = selectedResults();
+          if (!list.length) { showToast('没有结果可以导出'); return; }
+          download('优选结果-' + stamp() + '.txt',
+            list.map(function (r) { return r.addr; }).join('\n') + '\n',
+            'text/plain;charset=utf-8');
+          showToast('已导出 ' + list.length + ' 条');
+        });
+        exportCsvBtn.addEventListener('click', function () {
+          var list = selectedResults();
+          if (!list.length) { showToast('没有结果可以导出'); return; }
+          function cell(v) {
+            v = String(v == null ? '' : v);
+            return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+          }
+          var rows = [['优选域名', '国家地区', '数据中心', '延迟(ms)']];
+          list.forEach(function (r) {
+            rows.push([r.addr, r.loc ? (COUNTRY[r.loc] || r.loc) : '', r.colo || '', r.ms]);
+          });
+          var csv = '﻿' + rows.map(function (row) { return row.map(cell).join(','); }).join('\n') + '\n';
+          download('优选结果-' + stamp() + '.csv', csv, 'text/csv;charset=utf-8');
+          showToast('已导出 ' + list.length + ' 条');
+        });
+
+        // ---- 批量替换 ----
+        // Address source: checked results, else all results, else 待选列表.
+        function batchEntries() {
+          if (results.length) {
+            var checked = sortedResults().filter(function (r) { return r.checked; });
+            if (checked.length) return { entries: checked, label: '已勾选的优选结果' };
+            return { entries: sortedResults(), label: '全部优选结果' };
+          }
+          return { entries: parseAll(), label: '待选列表' };
+        }
+
+        function updateBatchHint() {
+          var src = batchEntries();
+          batchSourceEl.textContent = src.entries.length
+            ? '地址来源：' + src.label + '，共 ' + src.entries.length + ' 条'
+            : '地址来源：暂无，先优选或在待选列表填域名';
+        }
+
+        // Alias like HK01 / SG02, or 01 / 02 when region is unknown.
+        // Never contains the address.
+        function aliasMaker() {
+          var counters = {};
+          return function (entry) {
+            var region = (entry.loc && /^[A-Z]{2}$/.test(entry.loc)) ? entry.loc : '';
+            counters[region] = (counters[region] || 0) + 1;
+            var n = counters[region];
+            return region + (n < 10 ? '0' + n : String(n));
+          };
+        }
+
+        function b64DecodeUtf8(s) {
+          s = s.replace(/-/g, '+').replace(/_/g, '/').replace(/\s/g, '');
+          while (s.length % 4) s += '=';
+          var bin = atob(s);
+          var bytes = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return new TextDecoder('utf-8').decode(bytes);
+        }
+
+        function b64EncodeUtf8(str) {
+          var bytes = new TextEncoder().encode(str);
+          var bin = '';
+          bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+          return btoa(bin);
+        }
+
+        // Parse one pasted node link into build(entry, alias) -> new link.
+        // Only host:port is swapped; userinfo, path and query stay as-is.
+        // Returns null when the link is not recognized.
+        function parseTemplate(raw) {
+          var line = (raw || '').split(/\r?\n/)
+            .map(function (s) { return s.trim(); })
+            .filter(Boolean)[0] || '';
+          line = line.split(/\s+/)[0] || '';
+          var m = line.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/(.+)$/);
+          if (!m) return null;
+          var scheme = m[1].toLowerCase();
+          var rest = m[2];
+
+          if (scheme === 'vmess') {
+            try {
+              var obj = JSON.parse(b64DecodeUtf8(rest.split('#')[0]));
+              if (obj && typeof obj === 'object') {
+                return function (entry, alias) {
+                  var copy = {};
+                  Object.keys(obj).forEach(function (k) { copy[k] = obj[k]; });
+                  copy.add = entry.domain.replace(/^\[|\]$/g, '');
+                  copy.port = (typeof obj.port === 'string') ? String(entry.port) : entry.port;
+                  copy.ps = alias;
+                  return 'vmess://' + b64EncodeUtf8(JSON.stringify(copy));
+                };
+              }
+            } catch (e) { /* not base64 JSON: fall through to URL-style */ }
+          }
+
+          var hashIdx = rest.indexOf('#');
+          var main = hashIdx === -1 ? rest : rest.slice(0, hashIdx);
+          var qIdx = main.indexOf('?');
+          var query = qIdx === -1 ? '' : main.slice(qIdx);
+          var authPath = qIdx === -1 ? main : main.slice(0, qIdx);
+          var slashIdx = authPath.indexOf('/');
+          var authority = slashIdx === -1 ? authPath : authPath.slice(0, slashIdx);
+          var path = slashIdx === -1 ? '' : authPath.slice(slashIdx);
+          if (!authority) return null;
+
+          var hostPortRe = /^(\[[0-9a-fA-F:]+\]|[A-Za-z0-9._-]+)(:\d{1,5})?$/;
+          var atIdx = authority.lastIndexOf('@');
+          if (atIdx === -1) {
+            // Legacy ss://base64(method:password@host:port)
+            if (scheme === 'ss' && /^[A-Za-z0-9+/=_-]+$/.test(authority)) {
+              try {
+                var decoded = b64DecodeUtf8(authority);
+                var dat = decoded.lastIndexOf('@');
+                if (dat > 0 && hostPortRe.test(decoded.slice(dat + 1))) {
+                  var cred = decoded.slice(0, dat);
+                  return function (entry, alias) {
+                    return 'ss://' + b64EncodeUtf8(cred + '@' + entry.addr) + path + query + '#' + alias;
+                  };
+                }
+              } catch (e) { return null; }
+            }
+            if (!hostPortRe.test(authority)) return null;
+            return function (entry, alias) {
+              return scheme + '://' + entry.addr + path + query + '#' + alias;
+            };
+          }
+          var userinfo = authority.slice(0, atIdx);
+          if (!userinfo || !hostPortRe.test(authority.slice(atIdx + 1))) return null;
+          return function (entry, alias) {
+            return scheme + '://' + userinfo + '@' + entry.addr + path + query + '#' + alias;
+          };
+        }
+
+        batchGenBtn.addEventListener('click', function () {
+          if (!templateLink.value.trim()) {
+            showToast('先粘贴一条节点链接');
+            templateLink.focus();
+            return;
+          }
+          var build = parseTemplate(templateLink.value);
+          if (!build) {
+            showToast('链接格式没认出来，检查是不是完整的一条链接');
+            templateLink.focus();
+            return;
+          }
+          var src = batchEntries();
+          if (!src.entries.length) {
+            showToast('没有可用地址：先优选，或在待选列表里填域名');
+            return;
+          }
+          var nextAlias = aliasMaker();
+          var links = src.entries.map(function (entry) {
+            return build(entry, nextAlias(entry));
+          });
+          batchOutput.value = links.join('\n');
+          batchCount.textContent = '共 ' + links.length + ' 条（' + src.label + '）';
+          batchCopyBtn.disabled = false;
+          batchExportBtn.disabled = false;
+          updateBatchHint();
+          showToast('已生成 ' + links.length + ' 条');
+        });
+
+        batchCopyBtn.addEventListener('click', function () {
+          var text = batchOutput.value.trim();
+          if (!text) { showToast('还没有生成结果'); return; }
+          var n = text.split('\n').length;
+          function done() { showToast('已复制 ' + n + ' 条到剪贴板'); }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
+          } else {
+            fallbackCopy(text, done);
+          }
+        });
+
+        batchExportBtn.addEventListener('click', function () {
+          var text = batchOutput.value.trim();
+          if (!text) { showToast('还没有生成结果'); return; }
+          download('批量替换-' + stamp() + '.txt', text + '\n', 'text/plain;charset=utf-8');
+          showToast('已导出 ' + text.split('\n').length + ' 条');
+        });
+
+        updateLineCount();
+        renderResults();
+      })();
+    </script>
+  </body>
+</html>
