@@ -35,6 +35,28 @@
       main { max-width: 980px; margin: 0 auto; padding: 22px 16px 44px; }
       h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: .01em; }
       .sub { color: var(--muted); margin: 0 0 16px; font-size: 13.5px; }
+      .proxy-warn {
+        background: #fff6e0;
+        border: 1px solid #eec25e;
+        border-radius: 14px;
+        padding: 14px 16px;
+        margin-bottom: 16px;
+        color: #6b4e00;
+      }
+      .proxy-warn p { margin: 0; }
+      .proxy-warn .warn-title { font-weight: 700; color: #8a5a00; }
+      .exit-row {
+        display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap;
+        margin-top: 10px; padding-top: 10px;
+        border-top: 1px dashed #e8cf8a;
+        font-size: 13.5px;
+      }
+      .exit-info { font-variant-numeric: tabular-nums; word-break: break-all; }
+      .exit-info b { font-family: var(--mono); font-size: 13px; font-weight: 600; }
+      .exit-row button {
+        min-height: 34px; padding: 4px 14px; font-size: 13.5px;
+        background: #fffdf5; border-color: #e0bd63; color: #6b4e00;
+      }
       section {
         background: var(--panel);
         border: 1px solid var(--line);
@@ -137,6 +159,27 @@
       textarea.template { min-height: 76px; }
       textarea.output { min-height: 190px; }
       .batch-count { color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+      .filter-bar {
+        display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end;
+        margin-bottom: 12px; padding: 12px;
+        background: var(--panel2); border: 1px solid var(--line); border-radius: 11px;
+      }
+      .filter-bar .field input[type="number"] { width: 104px; background: var(--panel); }
+      .filter-bar .field select { background: var(--panel); min-width: 150px; }
+      .filter-bar button { min-height: 40px; }
+      .filter-count { color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; padding-bottom: 9px; }
+      .saved-bar {
+        display: none; align-items: center; gap: 10px 14px; flex-wrap: wrap;
+        margin-bottom: 12px; font-size: 13.5px; color: var(--muted);
+      }
+      .saved-bar.on { display: flex; }
+      .saved-bar button { min-height: 32px; padding: 3px 12px; font-size: 13px; }
+      .tag {
+        display: inline-block; margin-left: 6px; padding: 0 6px;
+        border-radius: 99px; background: #e3f4ec; color: var(--green-dark);
+        font-size: 11.5px; font-weight: 500; vertical-align: 1px;
+      }
+      section.drop-on { outline: 2px dashed var(--blue); outline-offset: -6px; }
       .toast {
         position: fixed; left: 50%; bottom: calc(24px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
         transform: translateX(-50%) translateY(16px);
@@ -164,10 +207,18 @@
       <h1>在线优选</h1>
       <p class="sub">仅支持 Cloudflare CDN 上可正常访问的网站域名</p>
 
-      <section aria-labelledby="h-list">
+      <div class="proxy-warn" role="alert">
+        <p><span class="warn-title">注意：开着代理不能优选。</span>开代理/TUN 时测的是代理线路，结果不准，不能优选；请关闭代理后刷新再测。</p>
+        <div class="exit-row">
+          <span class="exit-info" id="exitInfo">当前出口：检测中…</span>
+          <button type="button" id="recheckExit">重新检测</button>
+        </div>
+      </div>
+
+      <section aria-labelledby="h-list" id="secList">
         <div class="sec-head">
           <h2 id="h-list">待选列表</h2>
-          <span class="hint">浏览器逐个请求域名测延迟，只保留能连通的</span>
+          <span class="hint">浏览器逐个请求域名测延迟，只保留能连通的。扫描文件可直接拖到这里，按所选地区提取</span>
         </div>
         <div class="controls">
           <div class="field">
@@ -191,6 +242,20 @@
             </select>
           </div>
           <button type="button" id="importCf" class="orange">CF域名导入</button>
+          <div class="field">
+            <label for="scanRegion">提取地区</label>
+            <select id="scanRegion">
+              <option value="HK" selected>HK 香港</option>
+              <option value="SG">SG 新加坡</option>
+              <option value="JP">JP 日本</option>
+              <option value="KR">KR 韩国</option>
+              <option value="TW">TW 台湾</option>
+              <option value="US">US 美国</option>
+              <option value="ALL">全部</option>
+            </select>
+          </div>
+          <button type="button" id="importScan">导入扫描文件（提取HK）</button>
+          <input type="file" id="scanFile" accept=".txt,text/plain" multiple hidden />
           <button type="button" id="start" class="primary">优选延迟</button>
         </div>
         <div class="textarea-wrap">
@@ -212,7 +277,34 @@
       <section aria-labelledby="h-result">
         <div class="sec-head">
           <h2 id="h-result">优选结果</h2>
-          <span class="hint">点「延迟(ms)」可切换排序</span>
+          <span class="hint">点「延迟(ms)」可切换排序；筛选后勾选、复制、导出、批量替换都只算筛选出的</span>
+        </div>
+        <div class="saved-bar" id="savedBar">
+          <span id="savedInfo"></span>
+          <button type="button" id="clearSaved">清除记录</button>
+        </div>
+        <div class="filter-bar">
+          <div class="field">
+            <label for="filterColo">机房 / 地区</label>
+            <select id="filterColo" disabled>
+              <option value="">全部</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filterMs">延迟上限（ms，空=不限）</label>
+            <input type="number" id="filterMs" min="1" step="10" inputmode="numeric" placeholder="不限" disabled />
+          </div>
+          <button type="button" id="filter100" disabled>只看 ≤100ms</button>
+          <button type="button" id="filterClear" disabled>清除筛选</button>
+          <span class="filter-count" id="filterCount"></span>
+        </div>
+        <div class="filter-bar">
+          <button type="button" id="retest" disabled>复测最快20条（各测3次取中位数）</button>
+          <div class="field">
+            <label for="fastN">最快条数</label>
+            <input type="number" id="fastN" value="10" min="1" max="999" step="1" inputmode="numeric" />
+          </div>
+          <button type="button" id="pickFast" class="blue" disabled>一键勾选最快N条</button>
         </div>
         <div id="resultBox">
           <div class="empty">优选完的结果会出现在这里</div>
@@ -275,8 +367,35 @@
         var batchExportBtn = document.getElementById('batchExport');
         var batchCount = document.getElementById('batchCount');
         var batchOutput = document.getElementById('batchOutput');
+        var exitInfo = document.getElementById('exitInfo');
+        var recheckExitBtn = document.getElementById('recheckExit');
+        var secList = document.getElementById('secList');
+        var importScanBtn = document.getElementById('importScan');
+        var scanRegionSelect = document.getElementById('scanRegion');
+        var scanFileInput = document.getElementById('scanFile');
+        var filterColo = document.getElementById('filterColo');
+        var filterMsInput = document.getElementById('filterMs');
+        var filter100Btn = document.getElementById('filter100');
+        var filterClearBtn = document.getElementById('filterClear');
+        var filterCount = document.getElementById('filterCount');
+        var retestBtn = document.getElementById('retest');
+        var fastNInput = document.getElementById('fastN');
+        var pickFastBtn = document.getElementById('pickFast');
+        var savedBar = document.getElementById('savedBar');
+        var savedInfo = document.getElementById('savedInfo');
+        var clearSavedBtn = document.getElementById('clearSaved');
 
         var CF_PORTS = [443, 8443, 2053, 2083, 2087, 2096];
+        // Cloudflare US data centers (colo codes).
+        var US_COLOS = [
+          'ABQ', 'ANC', 'ATL', 'AUS', 'BNA', 'BOI', 'BOS', 'BUF', 'BWI',
+          'CHS', 'CLE', 'CLT', 'CMH', 'CVG', 'DAL', 'DCA', 'DEN', 'DFW',
+          'DTW', 'EWR', 'GEG', 'HNL', 'IAD', 'IAH', 'IND', 'JAX', 'JFK',
+          'LAS', 'LAX', 'LGA', 'MCI', 'MCO', 'MEM', 'MIA', 'MKE', 'MSP',
+          'MSY', 'OAK', 'OKC', 'OMA', 'ORD', 'ORF', 'PDX', 'PHL', 'PHX',
+          'PIT', 'PVD', 'RIC', 'RNO', 'SAN', 'SAT', 'SEA', 'SFO', 'SJC',
+          'SLC', 'SMF', 'STL', 'TPA', 'TUL', 'TUS'
+        ];
         var CF_DOMAINS_URL = 'https://raw.githubusercontent.com/cmliu/CF-Pages-BestCF/main/cf_domains.txt';
 
         // Fallback pool: well-known sites served through the Cloudflare CDN.
@@ -356,11 +475,18 @@
           KH: '柬埔寨', LA: '老挝', BN: '文莱'
         };
 
-        var results = []; // {domain, port, addr, ms, loc, colo, checked}
+        var results = []; // {domain, port, addr, ms, loc, colo, checked, retested}
         var running = false;
+        var retesting = false;
         var importing = false;
         var sortAsc = true;
         var toastTimer = null;
+        var filterValue = ''; // '' | 'colo:HKG' | 'loc:HK' | 'unknown'
+        var filterMaxMs = null;
+        var lastFilterSig = '';
+        var STORAGE_KEY = 'zai-xian-you-xuan-v1';
+        var resultsAt = null; // when current results were produced
+        var hasRecord = false; // a local record exists / was restored
 
         function showToast(msg, duration) {
           toast.textContent = msg;
@@ -374,6 +500,92 @@
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
           });
         }
+
+        // ---- 本机记录：待选列表 + 上次结果（不存节点链接模板）----
+        function persist() {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+              input: input.value,
+              results: results,
+              resultsAt: resultsAt,
+              scanRegion: scanRegionSelect.value
+            }));
+            hasRecord = true;
+          } catch (e) { /* storage unavailable: page still works */ }
+          updateSavedBar();
+        }
+
+        function fmtTime(ts) {
+          var d = new Date(ts);
+          function p(n) { return (n < 10 ? '0' : '') + n; }
+          return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
+            ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+        }
+
+        function updateSavedBar() {
+          if (!hasRecord || (!results.length && !input.value.trim())) {
+            savedBar.classList.remove('on');
+            return;
+          }
+          var parts = [];
+          if (results.length) {
+            parts.push('本机记录：结果 ' + results.length + ' 条' +
+              (resultsAt ? '，保存于 ' + fmtTime(resultsAt) : ''));
+          } else {
+            parts.push('本机记录：待选列表已保存');
+          }
+          savedInfo.textContent = parts.join(' · ');
+          savedBar.classList.add('on');
+        }
+
+        function restoreSaved() {
+          var raw = null;
+          try { raw = localStorage.getItem(STORAGE_KEY); } catch (e) { return; }
+          if (!raw) return;
+          try {
+            var data = JSON.parse(raw);
+            if (!data || typeof data !== 'object') return;
+            if (typeof data.input === 'string') input.value = data.input;
+            if (Array.isArray(data.results)) {
+              results = data.results.filter(function (r) {
+                return r && typeof r.addr === 'string' && typeof r.domain === 'string' &&
+                  typeof r.port === 'number' && typeof r.ms === 'number';
+              }).map(function (r) {
+                return {
+                  domain: r.domain, port: r.port, addr: r.addr, ms: r.ms,
+                  loc: typeof r.loc === 'string' ? r.loc : '',
+                  colo: typeof r.colo === 'string' ? r.colo : '',
+                  checked: r.checked !== false,
+                  retested: !!r.retested
+                };
+              });
+            }
+            resultsAt = (typeof data.resultsAt === 'number') ? data.resultsAt : null;
+            if (typeof data.scanRegion === 'string' &&
+                scanRegionSelect.querySelector('option[value="' + data.scanRegion + '"]')) {
+              scanRegionSelect.value = data.scanRegion;
+            }
+            updateScanLabel();
+            hasRecord = true;
+          } catch (e) { /* corrupted record: ignore */ }
+        }
+
+        clearSavedBtn.addEventListener('click', function () {
+          try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+          hasRecord = false;
+          results = [];
+          resultsAt = null;
+          input.value = '';
+          filterValue = '';
+          filterMaxMs = null;
+          filterMsInput.value = '';
+          progressWrap.classList.remove('on');
+          updateLineCount();
+          renderResults();
+          setResultButtons();
+          updateSavedBar();
+          showToast('已清除本机记录');
+        });
 
         function randomPort() {
           return CF_PORTS[Math.floor(Math.random() * CF_PORTS.length)];
@@ -390,12 +602,14 @@
         input.addEventListener('input', function () {
           updateLineCount();
           updateBatchHint();
+          persist();
         });
 
         document.getElementById('clear').addEventListener('click', function () {
           input.value = '';
           updateLineCount();
           updateBatchHint();
+          persist();
           input.focus();
         });
 
@@ -419,6 +633,7 @@
           input.value = lines.join('\n');
           updateLineCount();
           updateBatchHint();
+          persist();
           return lines.length;
         }
 
@@ -464,6 +679,19 @@
         function parseLine(raw) {
           var line = raw.trim();
           if (!line) return null;
+          // Region hint from a trailing #HK / #HKG comment (scan imports).
+          var hintLoc = '', hintColo = '';
+          var hint = line.match(/#\s*([A-Za-z]{2,3})\d*\s*$/);
+          if (hint) {
+            var code = hint[1].toUpperCase();
+            if (code.length === 3) { hintColo = code; }
+            else { hintLoc = code; }
+            var coloLoc = {
+              HKG: 'HK', SIN: 'SG', NRT: 'JP', KIX: 'JP', ICN: 'KR', TPE: 'TW'
+            };
+            if (coloLoc[code]) hintLoc = coloLoc[code];
+            else if (code.length === 3 && US_COLOS.indexOf(code) !== -1) hintLoc = 'US';
+          }
           var hash = line.indexOf('#');
           if (hash !== -1) line = line.slice(0, hash).trim();
           var dollar = line.indexOf('$');
@@ -487,7 +715,7 @@
           }
           if (port === null) port = chosenPort();
           if (!(port >= 1 && port <= 65535)) return null;
-          return { domain: domain, port: port, addr: domain + ':' + port };
+          return { domain: domain, port: port, addr: domain + ':' + port, loc: hintLoc, colo: hintColo };
         }
 
         function parseAll() {
@@ -557,7 +785,10 @@
             var loc = text.match(/^loc=(\S+)/m);
             if (colo) result.colo = colo[1];
             if (loc) result.loc = loc[1];
-            if (colo || loc) renderResults();
+            if (colo || loc) {
+              renderResults();
+              if (!running && !retesting) persist();
+            }
           }).catch(function () {
             clearTimeout(timer);
           });
@@ -569,15 +800,80 @@
           });
         }
 
+        // ---- 筛选：机房/地区 + 延迟上限 ----
+        function passesFilter(r) {
+          if (filterMaxMs !== null && r.ms > filterMaxMs) return false;
+          if (!filterValue) return true;
+          if (filterValue === 'unknown') return !r.colo && !r.loc;
+          var sep = filterValue.indexOf(':');
+          var kind = filterValue.slice(0, sep);
+          var code = filterValue.slice(sep + 1);
+          return kind === 'colo' ? r.colo === code : r.loc === code;
+        }
+
+        function filterActive() {
+          return !!filterValue || filterMaxMs !== null;
+        }
+
+        function visibleResults() {
+          return sortedResults().filter(passesFilter);
+        }
+
+        // Rebuild the 机房/地区 dropdown from current results, keeping the
+        // selection. Only touches the DOM when the option set changed, so
+        // it never interrupts the user mid-selection.
+        function updateFilterOptions() {
+          var coloCount = {}, locCount = {}, unknown = 0;
+          results.forEach(function (r) {
+            if (r.colo) coloCount[r.colo] = (coloCount[r.colo] || 0) + 1;
+            if (r.loc) locCount[r.loc] = (locCount[r.loc] || 0) + 1;
+            if (!r.colo && !r.loc) unknown++;
+          });
+          var colos = Object.keys(coloCount).sort();
+          var locs = Object.keys(locCount).sort();
+          var sig = colos.map(function (c) { return c + coloCount[c]; }).join(',') +
+            '|' + locs.map(function (c) { return c + locCount[c]; }).join(',') +
+            '|' + unknown;
+          if (sig === lastFilterSig) return;
+          lastFilterSig = sig;
+          var html = '<option value="">全部</option>';
+          colos.forEach(function (c) {
+            html += '<option value="colo:' + esc(c) + '">机房 ' + esc(c) + '（' + coloCount[c] + '条）</option>';
+          });
+          locs.forEach(function (c) {
+            html += '<option value="loc:' + esc(c) + '">地区 ' +
+              esc(COUNTRY[c] || c) + ' ' + esc(c) + '（' + locCount[c] + '条）</option>';
+          });
+          if (unknown) {
+            html += '<option value="unknown">未知机房/地区（' + unknown + '条）</option>';
+          }
+          filterColo.innerHTML = html;
+          var stillThere = !filterValue || filterValue === 'unknown' ? unknown > 0 || !filterValue
+            : (filterValue.indexOf('colo:') === 0
+                ? !!coloCount[filterValue.slice(5)]
+                : !!locCount[filterValue.slice(4)]);
+          if (!stillThere) filterValue = '';
+          filterColo.value = filterValue;
+        }
+
         function renderResults() {
+          updateFilterOptions();
           updateBatchHint();
+          var visible = visibleResults();
+          filterCount.textContent = results.length
+            ? '显示 ' + visible.length + ' / 共 ' + results.length + ' 条'
+            : '';
           if (!results.length) {
             resultBox.innerHTML = '<div class="empty">' +
               (running ? '正在优选，测通的会出现在这里' : '优选完的结果会出现在这里') + '</div>';
             return;
           }
+          if (!visible.length) {
+            resultBox.innerHTML = '<div class="empty">筛选后没有结果，换个机房或把延迟上限调大</div>';
+            return;
+          }
           var arrow = sortAsc ? ' ↑' : ' ↓';
-          var rows = sortedResults().map(function (r) {
+          var rows = visible.map(function (r) {
             var idx = results.indexOf(r);
             var country = r.loc ? (COUNTRY[r.loc] || r.loc) : '—';
             return '<tr>' +
@@ -586,26 +882,28 @@
               '<td class="domain">' + esc(r.addr) + '</td>' +
               '<td class="loc">' + esc(country) + '</td>' +
               '<td class="colo">' + esc(r.colo || '—') + '</td>' +
-              '<td class="ms">' + r.ms + '</td>' +
+              '<td class="ms">' + r.ms + (r.retested ? '<span class="tag">复测</span>' : '') + '</td>' +
               '</tr>';
           }).join('');
           resultBox.innerHTML =
             '<table><thead><tr>' +
-            '<th class="check"><input type="checkbox" id="checkAll" aria-label="全选" /></th>' +
+            '<th class="check"><input type="checkbox" id="checkAll" aria-label="全选筛选出的" /></th>' +
             '<th>优选域名</th><th>国家地区</th><th>数据中心</th>' +
             '<th><button type="button" class="sort-btn" id="sortMs">延迟(ms)' + arrow + '</button></th>' +
             '</tr></thead><tbody>' + rows + '</tbody></table>';
 
           var checkAll = document.getElementById('checkAll');
-          checkAll.checked = results.every(function (r) { return r.checked; });
+          checkAll.checked = visible.every(function (r) { return r.checked; });
           checkAll.addEventListener('change', function () {
-            results.forEach(function (r) { r.checked = checkAll.checked; });
+            visible.forEach(function (r) { r.checked = checkAll.checked; });
+            persist();
             renderResults();
           });
           resultBox.querySelectorAll('input[type="checkbox"][data-idx]').forEach(function (box) {
             box.addEventListener('change', function () {
               results[parseInt(box.getAttribute('data-idx'), 10)].checked = box.checked;
-              checkAll.checked = results.every(function (r) { return r.checked; });
+              checkAll.checked = visible.every(function (r) { return r.checked; });
+              persist();
               updateBatchHint();
             });
           });
@@ -616,12 +914,21 @@
         }
 
         function setResultButtons() {
-          var on = results.length > 0 && !running;
+          var on = results.length > 0 && !running && !retesting;
           invertBtn.disabled = !on;
           resetBtn.disabled = !on;
           copyBtn.disabled = !on;
           exportTxtBtn.disabled = !on;
           exportCsvBtn.disabled = !on;
+          retestBtn.disabled = !on;
+          pickFastBtn.disabled = !on;
+          var filterOn = results.length > 0;
+          filterColo.disabled = !filterOn;
+          filterMsInput.disabled = !filterOn;
+          filter100Btn.disabled = !filterOn;
+          filterClearBtn.disabled = !filterOn;
+          importScanBtn.disabled = running || retesting;
+          scanRegionSelect.disabled = running || retesting;
         }
 
         function updateProgress(done, total, finished) {
@@ -647,6 +954,7 @@
 
           running = true;
           results = [];
+          resultsAt = null;
           sortAsc = true;
           startBtn.disabled = true;
           importBtn.disabled = true;
@@ -674,7 +982,8 @@
               if (ms !== null) {
                 var r = {
                   domain: entry.domain, port: entry.port, addr: entry.addr,
-                  ms: ms, loc: '', colo: '', checked: true
+                  ms: ms, loc: entry.loc || '', colo: entry.colo || '',
+                  checked: true, retested: false
                 };
                 results.push(r);
                 fillTrace(r);
@@ -689,9 +998,11 @@
             running = false;
             startBtn.disabled = false;
             importBtn.disabled = false;
+            if (results.length) resultsAt = Date.now();
             renderResults();
             updateProgress(queue.length, queue.length, true);
             setResultButtons();
+            persist();
             if (!results.length) {
               showToast('一个都没测通：检查代理/TUN是不是开着，或把超时时间调大再试');
             } else {
@@ -701,21 +1012,30 @@
         });
 
         invertBtn.addEventListener('click', function () {
-          results.forEach(function (r) { r.checked = !r.checked; });
+          visibleResults().forEach(function (r) { r.checked = !r.checked; });
+          persist();
           renderResults();
         });
 
         resetBtn.addEventListener('click', function () {
           results = [];
+          resultsAt = null;
           sortAsc = true;
+          filterValue = '';
+          filterMaxMs = null;
+          filterMsInput.value = '';
           progressWrap.classList.remove('on');
           renderResults();
           setResultButtons();
+          persist();
         });
 
+        // Copy/export source: checked among the filtered rows, else all
+        // filtered rows. Never reaches outside the current filter.
         function selectedResults() {
-          var picked = sortedResults().filter(function (r) { return r.checked; });
-          return picked.length ? picked : sortedResults();
+          var visible = visibleResults();
+          var picked = visible.filter(function (r) { return r.checked; });
+          return picked.length ? picked : visible;
         }
 
         copyBtn.addEventListener('click', function () {
@@ -781,22 +1101,305 @@
           showToast('已导出 ' + list.length + ' 条');
         });
 
+        // ---- 筛选控件 ----
+        filterColo.addEventListener('change', function () {
+          filterValue = filterColo.value;
+          renderResults();
+        });
+        filterMsInput.addEventListener('input', function () {
+          var v = parseInt(filterMsInput.value, 10);
+          filterMaxMs = (isNaN(v) || v <= 0) ? null : v;
+          renderResults();
+        });
+        filter100Btn.addEventListener('click', function () {
+          filterMsInput.value = 100;
+          filterMaxMs = 100;
+          renderResults();
+        });
+        filterClearBtn.addEventListener('click', function () {
+          filterValue = '';
+          filterColo.value = '';
+          filterMaxMs = null;
+          filterMsInput.value = '';
+          renderResults();
+        });
+
+        // ---- 一键勾选最快 N 条（筛选范围内）----
+        pickFastBtn.addEventListener('click', function () {
+          if (!results.length || running || retesting) return;
+          var n = clampInt(fastNInput, 10, 1, 999);
+          var fastest = visibleResults().slice().sort(function (a, b) { return a.ms - b.ms; }).slice(0, n);
+          if (!fastest.length) { showToast('筛选后没有结果，先放宽筛选'); return; }
+          results.forEach(function (r) { r.checked = false; });
+          fastest.forEach(function (r) { r.checked = true; });
+          sortAsc = true;
+          persist();
+          renderResults();
+          showToast('已勾选最快 ' + fastest.length + ' 条，可直接批量替换或复制');
+        });
+
+        // ---- 复测最快 20 条：各测 3 次取中位数 ----
+        function median(nums) {
+          var s = nums.slice().sort(function (a, b) { return a - b; });
+          var mid = Math.floor(s.length / 2);
+          return s.length % 2 ? s[mid] : Math.round((s[mid - 1] + s[mid]) / 2);
+        }
+
+        retestBtn.addEventListener('click', function () {
+          if (!results.length || running || retesting) return;
+          var targets = visibleResults().slice()
+            .sort(function (a, b) { return a.ms - b.ms; }).slice(0, 20);
+          if (!targets.length) { showToast('筛选后没有结果，先放宽筛选'); return; }
+          var timeoutMs = clampInt(timeoutInput, 500, 100, 15000);
+          retesting = true;
+          startBtn.disabled = true;
+          importBtn.disabled = true;
+          setResultButtons();
+          progressWrap.classList.add('on');
+          var totalTests = targets.length * 3;
+          var doneTests = 0;
+          function showRetestProgress() {
+            progressFill.style.width = Math.round(doneTests / totalTests * 100) + '%';
+            progressCount.textContent = doneTests + '/' + totalTests;
+            progressStatus.textContent = '正在复测最快 ' + targets.length + ' 条（每条 3 次取中位数）…';
+          }
+          showRetestProgress();
+
+          var next = 0, failed = 0;
+          function worker() {
+            if (next >= targets.length) return Promise.resolve();
+            var r = targets[next++];
+            var samples = [];
+            var chain = Promise.resolve();
+            [0, 1, 2].forEach(function () {
+              chain = chain.then(function () {
+                return testOne(r, timeoutMs).then(function (ms) {
+                  doneTests++;
+                  if (ms !== null) samples.push(ms);
+                  showRetestProgress();
+                });
+              });
+            });
+            return chain.then(function () {
+              if (samples.length) {
+                r.ms = median(samples);
+                r.retested = true;
+              } else {
+                failed++;
+              }
+              if (!r.colo) fillTrace(r);
+              renderResults();
+              return worker();
+            });
+          }
+          var workers = [];
+          for (var i = 0; i < Math.min(4, targets.length); i++) workers.push(worker());
+          Promise.all(workers).then(function () {
+            retesting = false;
+            startBtn.disabled = false;
+            importBtn.disabled = false;
+            sortAsc = true;
+            resultsAt = Date.now();
+            progressFill.style.width = '100%';
+            progressCount.textContent = totalTests + '/' + totalTests;
+            progressStatus.innerHTML = '<span class="done">复测完成，已按中位数重新排序</span>';
+            renderResults();
+            setResultButtons();
+            persist();
+            showToast(failed
+              ? '复测完成，' + failed + ' 条 3 次都没测通，保留原延迟'
+              : '复测完成，已按中位数重新排序', 3600);
+          });
+        });
+
+        // ---- 导入扫描文件：按所选地区提取 ----
+        // OTC formats: ip:port,CC,AS,org,COLO,... /
+        // ip:port,有效优选,CC,AS,org,COLO,exitIP,... / ip:port#CC
+        // Match by country code (CC) or data-center code (colo).
+        var SCAN_REGIONS = {
+          HK: { colos: ['HKG'], names: /香港|hong\s*kong/i },
+          SG: { colos: ['SIN'], names: /新加坡|singapore/i },
+          JP: { colos: ['NRT', 'KIX'], names: /日本|东京|大阪|japan|tokyo|osaka/i },
+          KR: { colos: ['ICN'], names: /韩国|首尔|korea|seoul/i },
+          TW: { colos: ['TPE'], names: /台湾|台北|taiwan|taipei/i },
+          US: { colos: US_COLOS, names: /美国|united\s*states/i }
+        };
+
+        function scanRegionLabel() {
+          return scanRegionSelect.value === 'ALL' ? '全部' : scanRegionSelect.value;
+        }
+
+        function updateScanLabel() {
+          importScanBtn.textContent = '导入扫描文件（提取' + scanRegionLabel() + '）';
+        }
+        scanRegionSelect.addEventListener('change', function () {
+          updateScanLabel();
+          persist();
+        });
+
+        function regionTokens(rest) {
+          return String(rest || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean)
+            .map(function (t) { return t.replace(/\d+$/, ''); });
+        }
+
+        function tokenRegion(token) {
+          var codes = Object.keys(SCAN_REGIONS);
+          for (var i = 0; i < codes.length; i++) {
+            if (token === codes[i] || SCAN_REGIONS[codes[i]].colos.indexOf(token) !== -1) {
+              return codes[i];
+            }
+          }
+          return '';
+        }
+
+        // Which known region a scan line belongs to ('' when unknown).
+        // Tokens are scanned in order, so the CC field wins over later text.
+        function detectRegion(rest) {
+          var tokens = regionTokens(rest);
+          for (var i = 0; i < tokens.length; i++) {
+            var region = tokenRegion(tokens[i]);
+            if (region) return region;
+          }
+          var codes = Object.keys(SCAN_REGIONS);
+          for (var j = 0; j < codes.length; j++) {
+            if (SCAN_REGIONS[codes[j]].names.test(rest || '')) return codes[j];
+          }
+          return '';
+        }
+
+        function isRegionLine(rest, region) {
+          if (SCAN_REGIONS[region].names.test(rest || '')) return true;
+          return regionTokens(rest).some(function (t) {
+            return tokenRegion(t) === region;
+          });
+        }
+
+        // Returns [{addr, region}] for the selected region (ALL = every row,
+        // region detected per line for the #CC tag when recognizable).
+        function extractScan(text, selected) {
+          var found = [];
+          var seen = {};
+          String(text || '').split(/\r?\n/).forEach(function (raw) {
+            var line = raw.trim();
+            if (!line) return;
+            var m = line.match(/^(\[[0-9a-fA-F:]+\]|\d{1,3}(?:\.\d{1,3}){3}|[A-Za-z0-9._-]+):(\d{1,5})\b(.*)$/);
+            if (!m) return;
+            var host = m[1].toLowerCase();
+            var port = parseInt(m[2], 10);
+            if (!(port >= 1 && port <= 65535)) return;
+            if (host.indexOf('.') === -1 && host.charAt(0) !== '[') return;
+            var rest = m[3] || '';
+            var region;
+            if (selected === 'ALL') {
+              region = detectRegion(rest);
+            } else {
+              if (!isRegionLine(rest, selected)) return;
+              region = selected;
+            }
+            var addr = host + ':' + port;
+            if (seen[addr]) return;
+            seen[addr] = true;
+            found.push({ addr: addr, region: region });
+          });
+          return found;
+        }
+
+        function importScanTexts(texts) {
+          var selected = scanRegionSelect.value;
+          var label = scanRegionLabel();
+          var extracted = [];
+          var seenAll = {};
+          texts.forEach(function (text) {
+            extractScan(text, selected).forEach(function (item) {
+              if (!seenAll[item.addr]) { seenAll[item.addr] = true; extracted.push(item); }
+            });
+          });
+          if (!extracted.length) {
+            showToast(selected === 'ALL'
+              ? '没提取到：检查是不是扫描文件，里面要有 ip:端口 的行'
+              : '没提取到 ' + label + '：检查是不是扫描文件，或里面没有 ' + label + ' 的行', 4200);
+            return;
+          }
+          var existing = {};
+          parseAll().forEach(function (e) { existing[e.addr] = true; });
+          var fresh = extracted.filter(function (item) { return !existing[item.addr]; });
+          if (fresh.length) {
+            var lines = fresh.map(function (item) {
+              return item.addr + (item.region ? '#' + item.region : '');
+            });
+            var current = input.value.replace(/\s+$/, '');
+            input.value = current ? current + '\n' + lines.join('\n') : lines.join('\n');
+            updateLineCount();
+            updateBatchHint();
+            persist();
+          }
+          var dup = extracted.length - fresh.length;
+          showToast('提取' + label + ' ' + extracted.length + ' 条，新增 ' + fresh.length + ' 条' +
+            (dup ? '，去重 ' + dup + ' 条' : ''), 4200);
+        }
+
+        function readScanFiles(files) {
+          var list = Array.prototype.slice.call(files || []);
+          if (!list.length) return;
+          Promise.all(list.map(function (file) {
+            if (file.text) return file.text().catch(function () { return ''; });
+            return new Promise(function (resolve) {
+              var reader = new FileReader();
+              reader.onload = function () { resolve(String(reader.result || '')); };
+              reader.onerror = function () { resolve(''); };
+              reader.readAsText(file);
+            });
+          })).then(importScanTexts);
+        }
+
+        importScanBtn.addEventListener('click', function () { scanFileInput.click(); });
+        scanFileInput.addEventListener('change', function () {
+          readScanFiles(scanFileInput.files);
+          scanFileInput.value = '';
+        });
+        ['dragenter', 'dragover'].forEach(function (name) {
+          secList.addEventListener(name, function (e) {
+            e.preventDefault();
+            secList.classList.add('drop-on');
+          });
+        });
+        ['dragleave', 'drop'].forEach(function (name) {
+          secList.addEventListener(name, function (e) {
+            e.preventDefault();
+            secList.classList.remove('drop-on');
+          });
+        });
+        secList.addEventListener('drop', function (e) {
+          if (e.dataTransfer) readScanFiles(e.dataTransfer.files);
+        });
+        // Dropping elsewhere must not navigate away from the page.
+        ['dragover', 'drop'].forEach(function (name) {
+          document.addEventListener(name, function (e) { e.preventDefault(); });
+        });
+
         // ---- 批量替换 ----
-        // Address source: checked results, else all results, else 待选列表.
+        // Address source: checked filtered results, else all filtered
+        // results, else 待选列表 (only before any test run).
         function batchEntries() {
           if (results.length) {
-            var checked = sortedResults().filter(function (r) { return r.checked; });
-            if (checked.length) return { entries: checked, label: '已勾选的优选结果' };
-            return { entries: sortedResults(), label: '全部优选结果' };
+            var visible = visibleResults();
+            var suffix = filterActive() ? '（筛选后）' : '';
+            var checked = visible.filter(function (r) { return r.checked; });
+            if (checked.length) return { entries: checked, label: '已勾选的优选结果' + suffix };
+            return { entries: visible, label: '全部优选结果' + suffix };
           }
           return { entries: parseAll(), label: '待选列表' };
         }
 
         function updateBatchHint() {
           var src = batchEntries();
-          batchSourceEl.textContent = src.entries.length
-            ? '地址来源：' + src.label + '，共 ' + src.entries.length + ' 条'
-            : '地址来源：暂无，先优选或在待选列表填域名';
+          if (src.entries.length) {
+            batchSourceEl.textContent = '地址来源：' + src.label + '，共 ' + src.entries.length + ' 条';
+          } else if (results.length && filterActive()) {
+            batchSourceEl.textContent = '地址来源：筛选后没有结果，放宽筛选再生成';
+          } else {
+            batchSourceEl.textContent = '地址来源：暂无，先优选或在待选列表填域名';
+          }
         }
 
         // Alias like HK01 / SG02, or 01 / 02 when region is unknown.
@@ -942,8 +1545,57 @@
           showToast('已导出 ' + text.split('\n').length + ' 条');
         });
 
+        // ---- 当前出口检测 ----
+        // Shows which line the tests will actually run over. Warn only:
+        // testing is never blocked.
+        var detectingExit = false;
+        function detectExit() {
+          if (detectingExit) return;
+          detectingExit = true;
+          recheckExitBtn.disabled = true;
+          exitInfo.textContent = '当前出口：检测中…';
+          var controller = ('AbortController' in window) ? new AbortController() : null;
+          var timer = setTimeout(function () {
+            if (controller) controller.abort();
+          }, 8000);
+          fetch('https://www.cloudflare.com/cdn-cgi/trace', {
+            cache: 'no-store',
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            signal: controller ? controller.signal : undefined
+          }).then(function (resp) {
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            return resp.text();
+          }).then(function (text) {
+            var fields = {};
+            text.split(/\r?\n/).forEach(function (line) {
+              var eq = line.indexOf('=');
+              if (eq > 0) fields[line.slice(0, eq)] = line.slice(eq + 1).trim();
+            });
+            if (!fields.ip) throw new Error('No ip in trace');
+            var region = fields.loc
+              ? (COUNTRY[fields.loc] ? COUNTRY[fields.loc] + '（' + fields.loc + '）' : fields.loc)
+              : '—';
+            exitInfo.innerHTML = '当前出口 IP <b>' + esc(fields.ip) + '</b>' +
+              ' · 地区 ' + esc(region) +
+              ' · 机房 ' + esc(fields.colo || '—') +
+              (fields.warp === 'on' ? ' · WARP 已开启' : '');
+          }).catch(function () {
+            exitInfo.textContent = '当前出口：检测失败';
+          }).then(function () {
+            clearTimeout(timer);
+            detectingExit = false;
+            recheckExitBtn.disabled = false;
+          });
+        }
+        recheckExitBtn.addEventListener('click', detectExit);
+
+        restoreSaved();
         updateLineCount();
         renderResults();
+        setResultButtons();
+        updateSavedBar();
+        detectExit();
       })();
     </script>
   </body>
