@@ -180,11 +180,20 @@
         font-size: 11.5px; font-weight: 500; vertical-align: 1px;
       }
       section.drop-on { outline: 2px dashed var(--blue); outline-offset: -6px; }
+      .ip-hint {
+        margin-top: 10px; background: #eef4ff; border: 1px solid #b9d2f5;
+        color: #1a4a8a; border-radius: 10px; padding: 10px 12px; font-size: 13.5px;
+      }
+      .tag.ip {
+        display: block; margin: 4px 0 0; padding: 2px 6px;
+        background: #eef4ff; color: var(--blue-dark);
+        white-space: normal; line-height: 1.45; font-family: inherit;
+      }
       .toast {
         position: fixed; left: 50%; bottom: calc(24px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
         transform: translateX(-50%) translateY(16px);
         background: var(--text); color: #fff;
-        padding: 10px 20px; border-radius: 99px; font-size: 14px;
+        padding: 10px 18px; border-radius: 14px; font-size: 14px; line-height: 1.5;
         opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
         max-width: calc(100vw - 32px); text-align: center; z-index: 10;
       }
@@ -218,7 +227,7 @@
       <section aria-labelledby="h-list" id="secList">
         <div class="sec-head">
           <h2 id="h-list">待选列表</h2>
-          <span class="hint">浏览器逐个请求域名测延迟，只保留能连通的。扫描文件可直接拖到这里，按所选地区提取</span>
+          <span class="hint">域名逐个测延迟；IP 用证书错误耗时估算延迟，只保留能连通的。扫描文件可直接拖到这里，按所选地区提取</span>
         </div>
         <div class="controls">
           <div class="field">
@@ -259,12 +268,13 @@
           <button type="button" id="start" class="primary">优选延迟</button>
         </div>
         <div class="textarea-wrap">
-          <textarea id="input" spellcheck="false" placeholder="域名格式（一行一条）：&#10;example.com&#10;example.com:443&#10;example.com:8443&#10;https://example.com&#10;&#10;没写端口的按上面选的优选端口测，点「CF域名导入」可填入一批 CF 域名"></textarea>
+          <textarea id="input" spellcheck="false" placeholder="格式（一行一条）：&#10;example.com&#10;example.com:443&#10;https://example.com&#10;1.2.3.4:443#HK（IP 估算延迟）&#10;&#10;没写端口的按上面选的优选端口测，点「CF域名导入」可填入一批 CF 域名"></textarea>
         </div>
         <div class="list-bar">
           <span>共 <b id="lineCount">0</b> 行</span>
           <button type="button" id="clear">清空</button>
         </div>
+        <div class="ip-hint" id="ipHint" hidden>IP 条目用证书错误耗时估算延迟（先预热一次再计时），是估算值，准不准到客户端实测；超时测不通的不会保留，但仍可直接从待选列表批量替换。</div>
         <div class="progress-wrap" id="progressWrap">
           <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
           <div class="progress-text">
@@ -326,7 +336,7 @@
         <label class="ta-label" for="templateLink">节点链接模板（vless / trojan / vmess / ss / socks 等，一条）</label>
         <textarea id="templateLink" class="template" spellcheck="false" placeholder="vless://uuid@原地址:443?encryption=none&amp;security=tls&amp;type=ws&amp;host=你的域名&amp;path=/路径#备注"></textarea>
         <div class="list-bar">
-          <span id="batchSource">地址来源：暂无，先优选或在待选列表填域名</span>
+          <span id="batchSource">地址来源：暂无，先优选或在待选列表填域名/IP</span>
         </div>
         <div class="row">
           <button type="button" id="batchGen" class="primary">批量生成</button>
@@ -384,6 +394,7 @@
         var savedBar = document.getElementById('savedBar');
         var savedInfo = document.getElementById('savedInfo');
         var clearSavedBtn = document.getElementById('clearSaved');
+        var ipHint = document.getElementById('ipHint');
 
         var CF_PORTS = [443, 8443, 2053, 2083, 2087, 2096];
         // Cloudflare US data centers (colo codes).
@@ -475,7 +486,7 @@
           KH: '柬埔寨', LA: '老挝', BN: '文莱'
         };
 
-        var results = []; // {domain, port, addr, ms, loc, colo, checked, retested}
+        var results = []; // {domain, port, addr, ms, loc, colo, checked, retested, isIp}
         var running = false;
         var retesting = false;
         var importing = false;
@@ -499,6 +510,26 @@
           return String(s).replace(/[&<>"']/g, function (c) {
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
           });
+        }
+
+        // Raw IP (v4 or bracketed v6): https://IP/... fails certificate
+        // verification (the cert is issued to domains, not IPs), so IP
+        // entries are measured by error timing instead (see testIp).
+        function isIpHost(host) {
+          host = String(host || '');
+          if (host.charAt(0) === '[') return true;
+          var m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+          if (!m) return false;
+          for (var i = 1; i <= 4; i++) {
+            if (parseInt(m[i], 10) > 255) return false;
+          }
+          return true;
+        }
+
+        function updateIpHint() {
+          var hasIp = results.some(function (r) { return r.isIp; }) ||
+            parseAll().some(function (e) { return e.isIp; });
+          ipHint.hidden = !hasIp;
         }
 
         // ---- 本机记录：待选列表 + 上次结果（不存节点链接模板）----
@@ -549,14 +580,17 @@
             if (Array.isArray(data.results)) {
               results = data.results.filter(function (r) {
                 return r && typeof r.addr === 'string' && typeof r.domain === 'string' &&
-                  typeof r.port === 'number' && typeof r.ms === 'number';
+                  typeof r.port === 'number' && (typeof r.ms === 'number' || r.ms === null);
               }).map(function (r) {
+                var isIp = !!r.isIp || isIpHost(r.domain);
                 return {
-                  domain: r.domain, port: r.port, addr: r.addr, ms: r.ms,
+                  domain: r.domain, port: r.port, addr: r.addr,
+                  ms: typeof r.ms === 'number' ? r.ms : null,
                   loc: typeof r.loc === 'string' ? r.loc : '',
                   colo: typeof r.colo === 'string' ? r.colo : '',
                   checked: r.checked !== false,
-                  retested: !!r.retested
+                  retested: !!r.retested,
+                  isIp: isIp
                 };
               });
             }
@@ -598,6 +632,7 @@
         function updateLineCount() {
           var n = input.value.split(/\r?\n/).filter(function (l) { return l.trim(); }).length;
           lineCount.textContent = n;
+          updateIpHint();
         }
         input.addEventListener('input', function () {
           updateLineCount();
@@ -715,7 +750,12 @@
           }
           if (port === null) port = chosenPort();
           if (!(port >= 1 && port <= 65535)) return null;
-          return { domain: domain, port: port, addr: domain + ':' + port, loc: hintLoc, colo: hintColo };
+          // #REGION suffix already stripped above; hintLoc/hintColo keep the
+          // region for filtering and the batch-replace alias (e.g. HK01).
+          return {
+            domain: domain, port: port, addr: domain + ':' + port,
+            loc: hintLoc, colo: hintColo, isIp: isIpHost(domain)
+          };
         }
 
         function parseAll() {
@@ -738,15 +778,22 @@
           return v;
         }
 
-        // Time an HTTPS request to /cdn-cgi/trace. no-cors so any
-        // reachable domain counts even without CORS headers.
-        function testOne(entry, timeoutMs) {
+        // One timed fetch. Resolves {ms, timedOut, ok}: ms is the elapsed
+        // time until the fetch settled (resolved OR rejected); timedOut is
+        // true only when our own timer aborted it, so a fast rejection
+        // (e.g. certificate mismatch) is never confused with a timeout;
+        // ok tells a real response apart from a rejection.
+        function fetchTimed(url, timeoutMs) {
           return new Promise(function (resolve) {
             var controller = ('AbortController' in window) ? new AbortController() : null;
+            var timedOut = false;
             var timer = setTimeout(function () {
+              timedOut = true;
               if (controller) controller.abort();
+              // Without AbortController there is no way to cancel, so
+              // settle here as a timeout and ignore the late fetch.
+              if (!controller) resolve({ ms: timeoutMs, timedOut: true, ok: false });
             }, timeoutMs);
-            var url = 'https://' + entry.domain + ':' + entry.port + '/cdn-cgi/trace';
             var t0 = performance.now();
             fetch(url, {
               mode: 'no-cors',
@@ -756,17 +803,52 @@
               signal: controller ? controller.signal : undefined
             }).then(function () {
               clearTimeout(timer);
-              resolve(Math.round(performance.now() - t0));
+              resolve({
+                ms: Math.max(1, Math.round(performance.now() - t0)),
+                timedOut: false, ok: true
+              });
             }).catch(function () {
               clearTimeout(timer);
-              resolve(null);
+              resolve({
+                ms: Math.max(1, Math.round(performance.now() - t0)),
+                timedOut: timedOut, ok: false
+              });
             });
+          });
+        }
+
+        // IP entries: https://IP:port/favicon.ico rejects on certificate
+        // mismatch only after the TCP+TLS handshake, so the time until
+        // rejection approximates the connection latency. Warm up once
+        // (discarded: DNS / first-connection costs), then measure the
+        // second attempt. A second attempt that times out with no
+        // rejection means unreachable -> unusable (null). A fast rejection
+        // (or an unexpected success) counts, with its elapsed ms.
+        function testIp(entry, timeoutMs) {
+          var url = 'https://' + entry.domain + ':' + entry.port + '/favicon.ico';
+          return fetchTimed(url, timeoutMs).then(function () {
+            return fetchTimed(url, timeoutMs);
+          }).then(function (second) {
+            return second.timedOut ? null : second.ms;
+          });
+        }
+
+        // Time an HTTPS request to /cdn-cgi/trace. no-cors so any
+        // reachable domain counts even without CORS headers. IP entries
+        // go through the error-timing path instead.
+        function testOne(entry, timeoutMs) {
+          if (entry.isIp) return testIp(entry, timeoutMs);
+          var url = 'https://' + entry.domain + ':' + entry.port + '/cdn-cgi/trace';
+          return fetchTimed(url, timeoutMs).then(function (r) {
+            // Domain path unchanged: only a real response counts.
+            return (r.timedOut || !r.ok) ? null : r.ms;
           });
         }
 
         // Best effort: read colo/loc from the trace response. Only works
         // when the domain sends CORS headers; otherwise stays blank.
         function fillTrace(result) {
+          if (result.isIp) return; // trace body unreadable over IP (cert mismatch)
           var controller = ('AbortController' in window) ? new AbortController() : null;
           var timer = setTimeout(function () {
             if (controller) controller.abort();
@@ -796,13 +878,19 @@
 
         function sortedResults() {
           return results.slice().sort(function (a, b) {
+            // Legacy restored rows without a measurement go last.
+            if (a.ms === null && b.ms === null) return 0;
+            if (a.ms === null) return 1;
+            if (b.ms === null) return -1;
             return sortAsc ? a.ms - b.ms : b.ms - a.ms;
           });
         }
 
         // ---- 筛选：机房/地区 + 延迟上限 ----
         function passesFilter(r) {
-          if (filterMaxMs !== null && r.ms > filterMaxMs) return false;
+          // Rows without a measurement (legacy restore) survive the ms cap;
+          // measured IP rows are capped by their estimated ms like domains.
+          if (filterMaxMs !== null && r.ms !== null && r.ms > filterMaxMs) return false;
           if (!filterValue) return true;
           if (filterValue === 'unknown') return !r.colo && !r.loc;
           var sep = filterValue.indexOf(':');
@@ -859,6 +947,7 @@
         function renderResults() {
           updateFilterOptions();
           updateBatchHint();
+          updateIpHint();
           var visible = visibleResults();
           filterCount.textContent = results.length
             ? '显示 ' + visible.length + ' / 共 ' + results.length + ' 条'
@@ -879,10 +968,12 @@
             return '<tr>' +
               '<td class="check"><input type="checkbox" data-idx="' + idx + '"' +
                 (r.checked ? ' checked' : '') + ' aria-label="选择 ' + esc(r.addr) + '" /></td>' +
-              '<td class="domain">' + esc(r.addr) + '</td>' +
+              '<td class="domain">' + esc(r.addr) +
+                (r.isIp ? '<span class="tag ip">IP条目·估算延迟（证书错误计时）</span>' : '') + '</td>' +
               '<td class="loc">' + esc(country) + '</td>' +
               '<td class="colo">' + esc(r.colo || '—') + '</td>' +
-              '<td class="ms">' + r.ms + (r.retested ? '<span class="tag">复测</span>' : '') + '</td>' +
+              '<td class="ms">' + (r.ms === null ? '—' : r.ms) +
+                (r.retested ? '<span class="tag">复测</span>' : '') + '</td>' +
               '</tr>';
           }).join('');
           resultBox.innerHTML =
@@ -920,8 +1011,11 @@
           copyBtn.disabled = !on;
           exportTxtBtn.disabled = !on;
           exportCsvBtn.disabled = !on;
-          retestBtn.disabled = !on;
-          pickFastBtn.disabled = !on;
+          // Retest / fastest-N only make sense for measured rows
+          // (domains and error-timed IPs both carry an ms value).
+          var hasMeasured = results.some(function (r) { return r.ms !== null; });
+          retestBtn.disabled = !on || !hasMeasured;
+          pickFastBtn.disabled = !on || !hasMeasured;
           var filterOn = results.length > 0;
           filterColo.disabled = !filterOn;
           filterMsInput.disabled = !filterOn;
@@ -934,10 +1028,13 @@
         function updateProgress(done, total, finished) {
           progressFill.style.width = (total ? Math.round(done / total * 100) : 0) + '%';
           progressCount.textContent = done + '/' + total;
+          var ipCount = results.filter(function (r) { return r.isIp; }).length;
           if (finished) {
-            progressStatus.innerHTML = '<span class="done">优选完成，' + results.length + '个可用</span>';
+            progressStatus.innerHTML = '<span class="done">优选完成，' + results.length + '个可用' +
+              (ipCount ? '（含 ' + ipCount + ' 条 IP 估算延迟）' : '') + '</span>';
           } else {
-            progressStatus.textContent = '正在优选… 已测通 ' + results.length + ' 个';
+            progressStatus.textContent = '正在优选… 已测通 ' + results.length + ' 个' +
+              (ipCount ? '（含 ' + ipCount + ' 条 IP）' : '');
           }
         }
 
@@ -945,7 +1042,7 @@
           if (running) return;
           var queue = parseAll();
           if (!queue.length) {
-            showToast('待选列表是空的，先点「CF域名导入」或自己粘贴域名');
+            showToast('待选列表是空的，先点「CF域名导入」或自己粘贴域名/IP');
             input.focus();
             return;
           }
@@ -960,6 +1057,13 @@
           importBtn.disabled = true;
           setResultButtons();
           progressWrap.classList.add('on');
+
+          // Mixed lists test together: domains via /cdn-cgi/trace, IP
+          // entries via certificate-error timing (testOne dispatches).
+          // IP entries that time out are unusable and dropped, like
+          // domains that fail; batch replace can still fall back to the
+          // candidate list when nothing usable remains.
+          var ipTotal = queue.filter(function (e) { return e.isIp; }).length;
           renderResults();
           updateProgress(0, queue.length, false);
 
@@ -970,6 +1074,7 @@
             renderQueued = true;
             setTimeout(function () {
               renderQueued = false;
+              if (!running) return; // finish handler already rendered final state
               renderResults();
               updateProgress(done, queue.length, false);
             }, 150);
@@ -983,7 +1088,7 @@
                 var r = {
                   domain: entry.domain, port: entry.port, addr: entry.addr,
                   ms: ms, loc: entry.loc || '', colo: entry.colo || '',
-                  checked: true, retested: false
+                  checked: true, retested: false, isIp: !!entry.isIp
                 };
                 results.push(r);
                 fillTrace(r);
@@ -1005,6 +1110,8 @@
             persist();
             if (!results.length) {
               showToast('一个都没测通：检查代理/TUN是不是开着，或把超时时间调大再试');
+            } else if (ipTotal) {
+              showToast('优选完成，' + results.length + '个可用。IP 条目是证书错误计时的估算延迟，准不准到客户端实测。', 5200);
             } else {
               showToast('优选完成，' + results.length + '个可用');
             }
@@ -1094,7 +1201,8 @@
           }
           var rows = [['优选域名', '国家地区', '数据中心', '延迟(ms)']];
           list.forEach(function (r) {
-            rows.push([r.addr, r.loc ? (COUNTRY[r.loc] || r.loc) : '', r.colo || '', r.ms]);
+            rows.push([r.addr, r.loc ? (COUNTRY[r.loc] || r.loc) : '', r.colo || '',
+              r.ms === null ? '' : r.ms]);
           });
           var csv = '﻿' + rows.map(function (row) { return row.map(cell).join(','); }).join('\n') + '\n';
           download('优选结果-' + stamp() + '.csv', csv, 'text/csv;charset=utf-8');
@@ -1128,8 +1236,10 @@
         pickFastBtn.addEventListener('click', function () {
           if (!results.length || running || retesting) return;
           var n = clampInt(fastNInput, 10, 1, 999);
-          var fastest = visibleResults().slice().sort(function (a, b) { return a.ms - b.ms; }).slice(0, n);
-          if (!fastest.length) { showToast('筛选后没有结果，先放宽筛选'); return; }
+          var fastest = visibleResults()
+            .filter(function (r) { return r.ms !== null; })
+            .sort(function (a, b) { return a.ms - b.ms; }).slice(0, n);
+          if (!fastest.length) { showToast('筛选后没有测过延迟的结果，先放宽筛选'); return; }
           results.forEach(function (r) { r.checked = false; });
           fastest.forEach(function (r) { r.checked = true; });
           sortAsc = true;
@@ -1147,9 +1257,10 @@
 
         retestBtn.addEventListener('click', function () {
           if (!results.length || running || retesting) return;
-          var targets = visibleResults().slice()
+          var targets = visibleResults()
+            .filter(function (r) { return r.ms !== null; })
             .sort(function (a, b) { return a.ms - b.ms; }).slice(0, 20);
-          if (!targets.length) { showToast('筛选后没有结果，先放宽筛选'); return; }
+          if (!targets.length) { showToast('筛选后没有可复测的结果，先放宽筛选'); return; }
           var timeoutMs = clampInt(timeoutInput, 500, 100, 15000);
           retesting = true;
           startBtn.disabled = true;
@@ -1379,14 +1490,19 @@
 
         // ---- 批量替换 ----
         // Address source: checked filtered results, else all filtered
-        // results, else 待选列表 (only before any test run).
+        // results, else fall back to 待选列表 (parseAll strips #REGION and
+        // keeps the region for the alias). The fallback covers: not tested
+        // yet, every domain failed the test, or the filter hides all rows —
+        // batch replace must never be blocked just because testing found
+        // nothing (e.g. a list of raw IPs).
         function batchEntries() {
           if (results.length) {
             var visible = visibleResults();
             var suffix = filterActive() ? '（筛选后）' : '';
             var checked = visible.filter(function (r) { return r.checked; });
             if (checked.length) return { entries: checked, label: '已勾选的优选结果' + suffix };
-            return { entries: visible, label: '全部优选结果' + suffix };
+            if (visible.length) return { entries: visible, label: '全部优选结果' + suffix };
+            return { entries: parseAll(), label: '待选列表（筛选后无可用结果，已直接用待选列表）' };
           }
           return { entries: parseAll(), label: '待选列表' };
         }
@@ -1395,10 +1511,8 @@
           var src = batchEntries();
           if (src.entries.length) {
             batchSourceEl.textContent = '地址来源：' + src.label + '，共 ' + src.entries.length + ' 条';
-          } else if (results.length && filterActive()) {
-            batchSourceEl.textContent = '地址来源：筛选后没有结果，放宽筛选再生成';
           } else {
-            batchSourceEl.textContent = '地址来源：暂无，先优选或在待选列表填域名';
+            batchSourceEl.textContent = '地址来源：暂无，先优选或在待选列表填域名/IP';
           }
         }
 
@@ -1511,7 +1625,7 @@
           }
           var src = batchEntries();
           if (!src.entries.length) {
-            showToast('没有可用地址：先优选，或在待选列表里填域名');
+            showToast('没有可用地址：先优选，或在待选列表里填域名/IP');
             return;
           }
           var nextAlias = aliasMaker();
