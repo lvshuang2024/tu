@@ -303,6 +303,20 @@
         <label class="ta-label output-label" for="batchOutput">生成结果</label>
         <textarea id="batchOutput" class="output" spellcheck="false" readonly placeholder="生成后每行一条新链接，备注自动编号，如 #HK01"></textarea>
       </section>
+
+      <section aria-labelledby="h-sub">
+        <div class="sec-head">
+          <h2 id="h-sub">生成订阅</h2>
+          <span class="hint">把勾选的优选域名保存到 Worker，手机和电脑用订阅链接更新四协议节点</span>
+        </div>
+        <div class="row">
+          <input type="text" id="subHost" value="lspro.loc.cc" placeholder="Worker 域名" aria-label="Worker 域名" />
+          <input type="text" id="subToken" placeholder="订阅密钥" aria-label="订阅密钥" />
+          <button type="button" id="subGen" class="primary">生成订阅链接</button>
+        </div>
+        <label class="ta-label output-label" for="subOutput">订阅链接</label>
+        <textarea id="subOutput" class="output" spellcheck="false" readonly placeholder="保存成功后这里显示订阅链接，复制到 v2rayN / v2rayNG 订阅里"></textarea>
+      </section>
     </main>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -1305,6 +1319,28 @@
           if (!text) { showToast('还没有生成结果'); return; }
           download('批量替换-' + stamp() + '.txt', text + '\n', 'text/plain;charset=utf-8');
           showToast('已导出 ' + text.split('\n').length + ' 条');
+        });
+
+        // ---- 生成订阅 ----
+        document.getElementById('subGen').addEventListener('click', function () {
+          var host = document.getElementById('subHost').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+          var token = document.getElementById('subToken').value.trim();
+          if (!host || !token) { showToast('先填 Worker 域名和订阅密钥'); return; }
+          var src = batchEntries();
+          if (!src.entries.length) { showToast('暂无优选域名，先导入 CF 域名并优选'); return; }
+          var nextAlias = aliasMaker();
+          var entries = src.entries.map(function (e) {
+            return { addr: e.addr, port: e.port || 443, name: nextAlias(e) };
+          });
+          fetch('https://' + host + '/sub-save?token=' + encodeURIComponent(token), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ entries: entries })
+          }).then(function (r) { return r.json(); }).then(function (data) {
+            if (!data.ok) { showToast('保存失败：' + (data.error || '未知错误')); return; }
+            document.getElementById('subOutput').value = 'https://' + host + '/sub?token=' + encodeURIComponent(token);
+            showToast('已保存 ' + data.count + ' 个域名，订阅链接已生成');
+          }).catch(function () { showToast('保存失败，检查域名和密钥'); });
         });
 
         // ---- 当前出口检测 ----
